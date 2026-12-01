@@ -24,7 +24,7 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- Hangfire.Storage.SQLite still pulls the SQLitePCLRaw 2.x native library next to the one EF Core ships through SQLitePCLRaw 3.
          Both are libe_sqlite3 and sqlite-net already runs on the shared 3.x provider, so only EF's copy is kept. -->
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" ExcludeAssets="all" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" ExcludeAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
