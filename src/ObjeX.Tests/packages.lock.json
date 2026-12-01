@@ -596,8 +596,8 @@
       },
       "Radzen.Blazor": {
         "type": "Transitive",
-        "resolved": "13.3.0",
-        "contentHash": "NmdxsSx9eU3qkrhbDjVOTH/UfIpHI0AJomSTe0iSLvkvoT/Be+s05rVkbhMhEP6D10p9k747sQMhaSx5zcK3ZA==",
+        "resolved": "13.4.1",
+        "contentHash": "BF00bRFrdF7qSXw2QK7r3R6Kd0lJ+jCmBfAE70/uThpmNZ581ErIcfo5ESVpCOjiEtWz+73b+n0j9tRPUHj4UQ==",
         "dependencies": {
           "Microsoft.AspNetCore.Components": "11.0.0",
           "Microsoft.AspNetCore.Components.Web": "11.0.0",
@@ -729,8 +729,8 @@
       },
       "SQLitePCLRaw.lib.e_sqlite3": {
         "type": "Transitive",
-        "resolved": "2.1.14",
-        "contentHash": "h32f78UhMGzr3l2kO8t1+qp7ItqfbmyAFTLjBHqL13/kNeKOR6K6FhOQe/gOzlHnUSFAYNUt3JoVPAEjFRIB9g=="
+        "resolved": "3.53.3",
+        "contentHash": "ZXiSbBkrlw2Of/dBqny/qtQol7dlThrUD8zH/jkQicCFm2yn2BbhKsQW0+YHAzhANWz4ZJCz7gvo88BwluVhkA=="
       },
       "SQLitePCLRaw.provider.e_sqlite3": {
         "type": "Transitive",
@@ -816,7 +816,7 @@
           "ObjeX.Infrastructure": "[0.0.0, )",
           "ObjeX.Migrations.PostgreSql": "[0.0.0, )",
           "ObjeX.Web": "[0.0.0, )",
-          "SQLitePCLRaw.lib.e_sqlite3": "[2.1.14, )",
+          "SQLitePCLRaw.lib.e_sqlite3": "[3.53.3, )",
           "Serilog.AspNetCore": "[11.0.0, )",
           "Serilog.Formatting.Compact": "[3.0.0, )",
           "Serilog.Sinks.File": "[7.0.0, )",
@@ -853,7 +853,7 @@
         "dependencies": {
           "ObjeX.Core": "[0.0.0, )",
           "ObjeX.Infrastructure": "[0.0.0, )",
-          "Radzen.Blazor": "[13.3.0, )"
+          "Radzen.Blazor": "[13.4.1, )"
         }
       }
     }
