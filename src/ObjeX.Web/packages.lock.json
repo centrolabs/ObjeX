@@ -4,9 +4,9 @@
     "net11.0": {
       "Radzen.Blazor": {
         "type": "Direct",
-        "requested": "[13.4.1, )",
-        "resolved": "13.4.1",
-        "contentHash": "BF00bRFrdF7qSXw2QK7r3R6Kd0lJ+jCmBfAE70/uThpmNZ581ErIcfo5ESVpCOjiEtWz+73b+n0j9tRPUHj4UQ==",
+        "requested": "[13.5.0, )",
+        "resolved": "13.5.0",
+        "contentHash": "PMz8MGJlVk7oYDmk72ICOROpu4DQ4MlGK+6/zC7m4MCp+tkuqm7dYkn3smiIkxJ2eU9NpYXVwoqyPJTC9UP6Dg==",
         "dependencies": {
           "Microsoft.Extensions.AI": "10.11.1"
         }
