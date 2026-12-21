@@ -327,8 +327,8 @@
       },
       "SQLite": {
         "type": "Transitive",
-        "resolved": "3.53.4",
-        "contentHash": "KN7jeWqgUPeBRe1FlcpZURzxomuKKEKHmBBQfg+Nx7NkY1LjKhzHvH+3ASkNvhayESE34nMBinL9CV21JfPRJw=="
+        "resolved": "3.55.0",
+        "contentHash": "oJtI001kiJdZmmOvWPXnNticFTMMn0rZd3vJBb++LutrGgIHZNb3aSWa2b8M+kJ3u8kloH5df8Uj7rcHh8NfMw=="
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
@@ -441,7 +441,8 @@
           "Microsoft.EntityFrameworkCore.Sqlite": "[11.0.1, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions": "[11.0.1, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )",
-          "ObjeX.Core": "[0.0.0, )"
+          "ObjeX.Core": "[0.0.0, )",
+          "SQLite": "[3.55.0, )"
         }
       }
     }

@@ -154,11 +154,12 @@ public class ObjectSearchTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     {
         const string composed = "caf\u00e9-menu.txt";
         const string decomposed = "cafe\u0301-plan.txt";
-        await SeedAsync("search-unicode", composed, decomposed, "cafe.txt");
+        var ownerId = await CreateUserAsync("unicode-owner");
+        await SeedAsync("search-unicode", ownerId, [composed, decomposed, "cafe.txt"]);
 
         Assert.Equal([decomposed, composed], await SearchAsync("search-unicode", null, "caf\u00e9"));
         Assert.Equal([decomposed, composed], await SearchAsync("search-unicode", null, "cafe\u0301"));
-        Assert.Equal([("search-unicode", decomposed), ("search-unicode", composed)], await SearchAllAsync(null, "caf\u00e9-"));
+        Assert.Equal([("search-unicode", decomposed), ("search-unicode", composed)], await SearchAllAsync(ownerId, "caf\u00e9-"));
     }
 
     private async Task<string> CreateUserAsync(string username)
@@ -245,7 +246,7 @@ public class ObjectSearchTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
 
         using var scope = factory.CreateScope();
         var hits = await scope.ServiceProvider.GetRequiredService<IMetadataService>()
-            .SearchAllObjectsAsync(ownerId, "quoll", 100, bestFirst: true);
+            .SearchAllObjectsAsync(ownerId, "quoll", 100, bestFirst: true, ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(["x/my-quoll.txt"], hits.Select(o => o.Key));
     }

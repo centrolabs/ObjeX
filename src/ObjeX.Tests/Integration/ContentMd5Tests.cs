@@ -87,7 +87,7 @@ public class ContentMd5Tests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         Assert.Equal(HttpStatusCode.NotFound, head.StatusCode);
 
         var storage = factory.Services.GetRequiredService<IObjectStorageService>();
-        Assert.False(await storage.ExistsAsync(Bucket, key));
+        Assert.False(await storage.ExistsAsync(Bucket, key, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -169,11 +169,11 @@ public class ContentMd5Tests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey, framed,
             contentSha256: "STREAMING-UNSIGNED-PAYLOAD-TRAILER");
 
-        var put = await _s3.SendAsync(request);
+        var put = await _s3.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         Assert.Equal(Md5Hex(content), put.Headers.ETag?.Tag.Trim('"'));
 
         var get = await SendAsync(HttpMethod.Get, $"/{Bucket}/{key}");
-        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 }

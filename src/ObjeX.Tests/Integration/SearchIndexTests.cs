@@ -58,7 +58,7 @@ public class SearchIndexTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
     {
         if (await BuiltAsync() is null) return;
 
-        var status = await factory.Services.GetRequiredService<ISearchIndex>().GetStatusAsync();
+        var status = await factory.Services.GetRequiredService<ISearchIndex>().GetStatusAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(SearchIndexState.Ready, status.State);
         Assert.True(status.SizeBytes > 0);
@@ -73,18 +73,18 @@ public class SearchIndexTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
             Microsoft.Extensions.Options.Options.Create(new SearchOptions { TrigramIndex = false }),
             NullLogger<SearchIndexBuilder>.Instance);
 
-        var before = await off.GetStatusAsync();
+        var before = await off.GetStatusAsync(TestContext.Current.CancellationToken);
         Assert.Equal(SearchIndexState.Dropping, before.State);
         Assert.True(before.SizeBytes > 0);
 
-        await off.EnsureAsync();
-        await off.EnsureAsync();
+        await off.EnsureAsync(TestContext.Current.CancellationToken);
+        await off.EnsureAsync(TestContext.Current.CancellationToken);
 
         Assert.Null(await IndexStateAsync());
         Assert.Equal(SearchIndexState.Off, await StateAsync(off));
         Assert.Equal(SearchIndexState.Missing, await StateAsync(builder));
 
-        await builder.EnsureAsync();
+        await builder.EnsureAsync(TestContext.Current.CancellationToken);
         Assert.Contains(Definition, await IndexStateAsync());
     }
 
@@ -118,7 +118,7 @@ public class SearchIndexTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         Assert.Equal("invalid", await IndexStateAsync());
         Assert.Equal(SearchIndexState.Missing, await StateAsync(builder));
 
-        await builder.EnsureAsync();
+        await builder.EnsureAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains(Definition, await IndexStateAsync());
     }
@@ -129,12 +129,12 @@ public class SearchIndexTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         if (await BuiltAsync() is not { } builder) return;
         await ExecuteAsync("DROP EXTENSION pg_trgm CASCADE");
 
-        await builder.EnsureAsync();
+        await builder.EnsureAsync(TestContext.Current.CancellationToken);
         Assert.Null(await IndexStateAsync());
         Assert.Equal(SearchIndexState.ExtensionMissing, await StateAsync(builder));
 
         await ExecuteAsync("CREATE EXTENSION pg_trgm");
-        await builder.EnsureAsync();
+        await builder.EnsureAsync(TestContext.Current.CancellationToken);
         Assert.Contains(Definition, await IndexStateAsync());
     }
 }

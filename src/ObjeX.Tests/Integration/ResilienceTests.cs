@@ -21,14 +21,14 @@ public class ResilienceTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         // Delete the physical blob file from disk (simulate crash/corruption)
         using (var scope = factory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var obj = await db.BlobObjects.FirstAsync(o => o.BucketName == bucket && o.Key == key);
+            var obj = await db.BlobObjects.FirstAsync(o => o.BucketName == bucket && o.Key == key, cancellationToken: TestContext.Current.CancellationToken);
             if (File.Exists(obj.StoragePath))
                 File.Delete(obj.StoragePath);
         }
@@ -36,7 +36,7 @@ public class ResilienceTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         // Try to download — should get error (not 200 with corrupt/empty content)
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.True(
             getResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.InternalServerError,
             $"Expected 404 or 500 for missing blob, got {(int)getResponse.StatusCode}");
@@ -73,9 +73,9 @@ public class ResilienceTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         // Final state must be consistent: download returns one coherent upload
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(4096, downloaded.Length); // correct size, not a corrupt mix
     }
 
@@ -89,15 +89,15 @@ public class ResilienceTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // GET with integrity verification header — should pass
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         getRequest.Headers.TryAddWithoutValidation("x-objex-verify-integrity", "true");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(getRequest);
+        var response = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var downloaded = await response.Content.ReadAsByteArrayAsync();
+        var downloaded = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -111,29 +111,29 @@ public class ResilienceTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Corrupt the blob file on disk (overwrite with different bytes)
         using (var scope = factory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var obj = await db.BlobObjects.FirstAsync(o => o.BucketName == bucket && o.Key == key);
-            await File.WriteAllBytesAsync(obj.StoragePath!, "CORRUPTED DATA"u8.ToArray());
+            var obj = await db.BlobObjects.FirstAsync(o => o.BucketName == bucket && o.Key == key, cancellationToken: TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(obj.StoragePath!, "CORRUPTED DATA"u8.ToArray(), TestContext.Current.CancellationToken);
         }
 
         // GET without integrity header — returns 200 with corrupt content (no check)
         var normalGet = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(normalGet, factory.AccessKeyId, factory.SecretAccessKey);
-        var normalResponse = await _client.SendAsync(normalGet);
+        var normalResponse = await _client.SendAsync(normalGet, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, normalResponse.StatusCode);
 
         // GET with integrity header — should detect mismatch and return 500
         var verifyGet = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         verifyGet.Headers.TryAddWithoutValidation("x-objex-verify-integrity", "true");
         S3RequestSigner.SignRequest(verifyGet, factory.AccessKeyId, factory.SecretAccessKey);
-        var verifyResponse = await _client.SendAsync(verifyGet);
+        var verifyResponse = await _client.SendAsync(verifyGet, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.InternalServerError, verifyResponse.StatusCode);
-        var body = await verifyResponse.Content.ReadAsStringAsync();
+        var body = await verifyResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("Integrity check failed", body);
     }
 }

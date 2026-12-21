@@ -135,7 +135,7 @@ public class S3PaginationTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}?{query}");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("<Code>InvalidArgument</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>InvalidArgument</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class S3PaginationTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
                 BucketName = bucket, Key = $"big/{i:D5}", ETag = "e", Size = 1, ContentType = "text/plain"
             }));
             db.BlobObjects.Add(new BlobObject { BucketName = bucket, Key = "z", ETag = "e", Size = 1, ContentType = "text/plain" });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var all = await ListAsync(bucket, "delimiter=/");

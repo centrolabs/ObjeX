@@ -21,7 +21,7 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/small.bin");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, accessKeyId, secretKey, content);
-        var response = await _client.SendAsync(putRequest);
+        var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -37,7 +37,7 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         putRequest.Content = new ByteArrayContent(content);
         putRequest.Content.Headers.ContentLength = content.Length;
         S3RequestSigner.SignRequest(putRequest, accessKeyId, secretKey, content);
-        var response = await _client.SendAsync(putRequest);
+        var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode)507, response.StatusCode);
     }
 
@@ -48,9 +48,9 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         using (var scope = factory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var settings = await db.SystemSettings.FindAsync(1);
+            var settings = await db.SystemSettings.FindAsync(new object?[] { 1 }, TestContext.Current.CancellationToken);
             settings!.DefaultStorageQuotaBytes = 1; // 1 byte
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         try
@@ -61,7 +61,7 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             putRequest.Content = new ByteArrayContent(content);
             putRequest.Content.Headers.ContentLength = content.Length;
             S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-            var response = await _client.SendAsync(putRequest);
+            var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
         finally
@@ -69,9 +69,9 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             // Reset global default
             using var scope = factory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var settings = await db.SystemSettings.FindAsync(1);
+            var settings = await db.SystemSettings.FindAsync(new object?[] { 1 }, TestContext.Current.CancellationToken);
             settings!.DefaultStorageQuotaBytes = null;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
     }
 
@@ -85,9 +85,9 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         using (var scope = factory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var settings = await db.SystemSettings.FindAsync(1);
+            var settings = await db.SystemSettings.FindAsync(new object?[] { 1 }, TestContext.Current.CancellationToken);
             settings!.DefaultStorageQuotaBytes = 100;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         try
@@ -97,16 +97,16 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             putRequest.Content = new ByteArrayContent(content);
             putRequest.Content.Headers.ContentLength = content.Length;
             S3RequestSigner.SignRequest(putRequest, accessKeyId, secretKey, content);
-            var response = await _client.SendAsync(putRequest);
+            var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
             Assert.Equal((HttpStatusCode)507, response.StatusCode);
         }
         finally
         {
             using var scope = factory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            var settings = await db.SystemSettings.FindAsync(1);
+            var settings = await db.SystemSettings.FindAsync(new object?[] { 1 }, TestContext.Current.CancellationToken);
             settings!.DefaultStorageQuotaBytes = null;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
     }
 
@@ -120,14 +120,14 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var firstPut = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/same-key.bin") { Content = new ByteArrayContent(first) };
         firstPut.Content.Headers.ContentLength = first.Length;
         S3RequestSigner.SignRequest(firstPut, accessKeyId, secretKey, first);
-        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(firstPut)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(firstPut, TestContext.Current.CancellationToken)).StatusCode);
 
         // 800 + 900 exceeds the quota, 900 - 800 on top of the stored 800 does not
         var second = new byte[900];
         var secondPut = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/same-key.bin") { Content = new ByteArrayContent(second) };
         secondPut.Content.Headers.ContentLength = second.Length;
         S3RequestSigner.SignRequest(secondPut, accessKeyId, secretKey, second);
-        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(secondPut)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(secondPut, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -141,10 +141,10 @@ public class StorageQuotaTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         putRequest.Content.Headers.ContentLength = content.Length;
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
 
-        var response = await _client.SendAsync(putRequest);
+        var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode)507, response.StatusCode);
-        Assert.Contains("<Code>EntityTooLarge</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>EntityTooLarge</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

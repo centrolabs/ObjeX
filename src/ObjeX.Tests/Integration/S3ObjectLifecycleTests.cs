@@ -21,7 +21,7 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         putRequest.Content = new ByteArrayContent(content);
         putRequest.Content.Headers.ContentType = new("text/plain");
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         var returnedETag = putResponse.Headers.ETag?.Tag.Trim('"');
@@ -30,10 +30,10 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         // Download
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
 
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
 
         // ETag on GET response
@@ -43,13 +43,13 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         // Delete
         var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var deleteResponse = await _client.SendAsync(deleteRequest);
+        var deleteResponse = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
 
         // Confirm 404
         var getAfterDelete = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getAfterDelete, factory.AccessKeyId, factory.SecretAccessKey);
-        var notFoundResponse = await _client.SendAsync(getAfterDelete);
+        var notFoundResponse = await _client.SendAsync(getAfterDelete, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, notFoundResponse.StatusCode);
     }
 
@@ -63,13 +63,13 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         // HEAD to check content type
         var headRequest = new HttpRequestMessage(HttpMethod.Head, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(headRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var headResponse = await _client.SendAsync(headRequest);
+        var headResponse = await _client.SendAsync(headRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, headResponse.StatusCode);
         Assert.Equal("application/octet-stream", headResponse.Content.Headers.ContentType?.MediaType);
     }
@@ -86,12 +86,12 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         putRequest.Content.Headers.ContentType = new("text/plain");
         putRequest.Headers.TryAddWithoutValidation("x-amz-meta-custom-tag", "my-value");
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // HEAD should return custom metadata
         var headRequest = new HttpRequestMessage(HttpMethod.Head, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(headRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var headResponse = await _client.SendAsync(headRequest);
+        var headResponse = await _client.SendAsync(headRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, headResponse.StatusCode);
         Assert.True(headResponse.Headers.TryGetValues("x-amz-meta-custom-tag", out var values));
         Assert.Equal("my-value", values.First());
@@ -105,7 +105,7 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
 
         var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(deleteRequest);
+        var response = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
@@ -120,13 +120,13 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -140,15 +140,15 @@ public class S3ObjectLifecycleTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         getRequest.Headers.Range = new RangeHeaderValue(0, 4); // first 5 bytes
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(getRequest);
+        var response = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
-        var partial = await response.Content.ReadAsStringAsync();
+        var partial = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Hello", partial);
     }
 }

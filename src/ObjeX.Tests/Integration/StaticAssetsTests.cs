@@ -16,7 +16,7 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     public async Task LoginPage_ReferencesOnlyAssetsThatResolve()
     {
         var client = factory.CreateClient();
-        var html = await client.GetStringAsync("/login");
+        var html = await client.GetStringAsync("/login", TestContext.Current.CancellationToken);
 
         var urls = AssetUrl.Matches(html)
             .Select(m => m.Groups["url"].Value)
@@ -31,7 +31,7 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
 
         foreach (var url in urls)
         {
-            var response = await client.GetAsync(url);
+            var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{url} -> {(int)response.StatusCode}");
         }
     }
@@ -42,17 +42,17 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         // MainLayout.razor.css etc. live in the class library; the host bundle must carry them,
         // otherwise every scoped style silently disappears.
         var client = factory.CreateClient();
-        var html = await client.GetStringAsync("/login");
+        var html = await client.GetStringAsync("/login", TestContext.Current.CancellationToken);
         var bundleUrl = AssetUrl.Matches(html).Select(m => m.Groups["url"].Value)
             .Single(u => u.Contains("ObjeX.Api") && u.EndsWith(".css"));
 
         // The host bundle only imports the library bundle; the scoped rules live in the imported file.
-        var hostBundle = await client.GetStringAsync(bundleUrl);
+        var hostBundle = await client.GetStringAsync(bundleUrl, TestContext.Current.CancellationToken);
         var import = Regex.Match(hostBundle, @"@import\s+'(?<url>[^']+)'");
         Assert.True(import.Success, $"host bundle has no @import: {hostBundle}");
         Assert.StartsWith("_content/ObjeX.Web/", import.Groups["url"].Value);
 
-        var libraryBundle = await client.GetStringAsync(import.Groups["url"].Value);
+        var libraryBundle = await client.GetStringAsync(import.Groups["url"].Value, TestContext.Current.CancellationToken);
         Assert.Matches(@"\[b-[a-z0-9]+\]", libraryBundle);
     }
 
@@ -63,7 +63,7 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     public async Task AssetsLoadedAtRuntime_Resolve(string url)
     {
         var client = factory.CreateClient();
-        var response = await client.GetAsync(url);
+        var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -75,14 +75,14 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     public async Task UiPort_CompressesWithTheEncodingTheBrowserAsksFor(string encoding)
     {
         var client = factory.CreateClient();
-        var plain = await client.GetByteArrayAsync("/tokens.css");
+        var plain = await client.GetByteArrayAsync("/tokens.css", TestContext.Current.CancellationToken);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/tokens.css");
         request.Headers.AcceptEncoding.ParseAdd(encoding);
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal([encoding], response.Content.Headers.ContentEncoding);
-        await using var body = await response.Content.ReadAsStreamAsync();
+        await using var body = await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken);
         await using Stream decoded = encoding switch
         {
             "zstd" => new ZstandardStream(body, CompressionMode.Decompress),
@@ -90,7 +90,7 @@ public class StaticAssetsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             _ => new GZipStream(body, CompressionMode.Decompress),
         };
         using var bytes = new MemoryStream();
-        await decoded.CopyToAsync(bytes);
+        await decoded.CopyToAsync(bytes, TestContext.Current.CancellationToken);
         Assert.Equal(plain, bytes.ToArray());
     }
 }

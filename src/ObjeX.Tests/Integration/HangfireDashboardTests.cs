@@ -10,10 +10,10 @@ public class HangfireDashboardTests(ObjeXFactory factory) : IClassFixture<ObjeXF
     {
         var client = await LoggedInAdminAsync(factory);
 
-        var response = await client.GetAsync("/hangfire");
+        var response = await client.GetAsync("/hangfire", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Hangfire Dashboard", await response.Content.ReadAsStringAsync());
+        Assert.Contains("Hangfire Dashboard", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -21,12 +21,12 @@ public class HangfireDashboardTests(ObjeXFactory factory) : IClassFixture<ObjeXF
     {
         var client = factory.CreateClient(new() { AllowAutoRedirect = false });
 
-        var response = await client.GetAsync("/hangfire");
+        var response = await client.GetAsync("/hangfire", TestContext.Current.CancellationToken);
 
         // Not authorized for the dashboard; the status code pages turn the refusal into the redirect every browser path gets.
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/not-found", response.Headers.Location?.OriginalString);
-        Assert.DoesNotContain("Hangfire", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Hangfire", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<HttpClient> LoggedInAdminAsync(ObjeXFactory factory)

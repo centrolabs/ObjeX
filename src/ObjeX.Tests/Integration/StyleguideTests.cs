@@ -10,16 +10,16 @@ public class StyleguideTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
     {
         var client = factory.CreateClient(new() { AllowAutoRedirect = false });
 
-        var response = await client.GetAsync("/styleguide");
+        var response = await client.GetAsync("/styleguide", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.DoesNotContain("styleguide", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("styleguide", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task LoginPage_HasNoLinkToTheStyleguide()
     {
-        var html = await factory.CreateClient().GetStringAsync("/login");
+        var html = await factory.CreateClient().GetStringAsync("/login", TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("/styleguide", html);
     }

@@ -26,10 +26,10 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         // 1. Initiate
         var initRequest = new HttpRequestMessage(HttpMethod.Post, $"/{bucket}/{key}?uploads");
         S3RequestSigner.SignRequest(initRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var initResponse = await _client.SendAsync(initRequest);
+        var initResponse = await _client.SendAsync(initRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, initResponse.StatusCode);
 
-        var initXml = await initResponse.Content.ReadAsStringAsync();
+        var initXml = await initResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("UploadId", initXml);
         var uploadId = ExtractXmlValue(initXml, "UploadId");
         Assert.False(string.IsNullOrEmpty(uploadId));
@@ -38,7 +38,7 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var put1 = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}?partNumber=1&uploadId={uploadId}");
         put1.Content = new ByteArrayContent(part1);
         S3RequestSigner.SignRequest(put1, factory.AccessKeyId, factory.SecretAccessKey, part1);
-        var put1Response = await _client.SendAsync(put1);
+        var put1Response = await _client.SendAsync(put1, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, put1Response.StatusCode);
         var etag1 = put1Response.Headers.ETag?.Tag.Trim('"');
         Assert.NotNull(etag1);
@@ -47,7 +47,7 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var put2 = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}?partNumber=2&uploadId={uploadId}");
         put2.Content = new ByteArrayContent(part2);
         S3RequestSigner.SignRequest(put2, factory.AccessKeyId, factory.SecretAccessKey, part2);
-        var put2Response = await _client.SendAsync(put2);
+        var put2Response = await _client.SendAsync(put2, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, put2Response.StatusCode);
         var etag2 = put2Response.Headers.ETag?.Tag.Trim('"');
         Assert.NotNull(etag2);
@@ -64,10 +64,10 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         completeRequest.Content = new ByteArrayContent(completeBody);
         completeRequest.Content.Headers.ContentType = new("application/xml");
         S3RequestSigner.SignRequest(completeRequest, factory.AccessKeyId, factory.SecretAccessKey, completeBody);
-        var completeResponse = await _client.SendAsync(completeRequest);
+        var completeResponse = await _client.SendAsync(completeRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
 
-        var completeResponseXml = await completeResponse.Content.ReadAsStringAsync();
+        var completeResponseXml = await completeResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var finalETag = ExtractXmlValue(completeResponseXml, "ETag");
         Assert.NotNull(finalETag);
         Assert.EndsWith("-2", finalETag); // multipart ETag format: hash-partCount
@@ -75,9 +75,9 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         // 5. Download and verify content = part1 + part2
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(part1.Length + part2.Length, downloaded.Length);
         Assert.Equal(part1, downloaded[..part1.Length]);
         Assert.Equal(part2, downloaded[part1.Length..]);
@@ -92,20 +92,20 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         // Initiate
         var initRequest = new HttpRequestMessage(HttpMethod.Post, $"/{bucket}/{key}?uploads");
         S3RequestSigner.SignRequest(initRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var initResponse = await _client.SendAsync(initRequest);
-        var uploadId = ExtractXmlValue(await initResponse.Content.ReadAsStringAsync(), "UploadId");
+        var initResponse = await _client.SendAsync(initRequest, TestContext.Current.CancellationToken);
+        var uploadId = ExtractXmlValue(await initResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "UploadId");
 
         // Upload a part
         var partData = new byte[1024];
         var putPart = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}?partNumber=1&uploadId={uploadId}");
         putPart.Content = new ByteArrayContent(partData);
         S3RequestSigner.SignRequest(putPart, factory.AccessKeyId, factory.SecretAccessKey, partData);
-        await _client.SendAsync(putPart);
+        await _client.SendAsync(putPart, TestContext.Current.CancellationToken);
 
         // Abort
         var abortRequest = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}/{key}?uploadId={uploadId}");
         S3RequestSigner.SignRequest(abortRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var abortResponse = await _client.SendAsync(abortRequest);
+        var abortResponse = await _client.SendAsync(abortRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, abortResponse.StatusCode);
 
         // Verify upload is gone — trying to complete should fail
@@ -114,7 +114,7 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var completeRequest = new HttpRequestMessage(HttpMethod.Post, $"/{bucket}/{key}?uploadId={uploadId}");
         completeRequest.Content = new ByteArrayContent(completeBody);
         S3RequestSigner.SignRequest(completeRequest, factory.AccessKeyId, factory.SecretAccessKey, completeBody);
-        var completeResponse = await _client.SendAsync(completeRequest);
+        var completeResponse = await _client.SendAsync(completeRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, completeResponse.StatusCode);
     }
 
@@ -123,9 +123,9 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket?uploads");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var xml = await response.Content.ReadAsStringAsync();
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("ListMultipartUploadsResult", xml);
     }
 
@@ -141,11 +141,11 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         getRequest.Headers.TryAddWithoutValidation("x-objex-verify-integrity", "true");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
         Assert.Equal(finalETag, getResponse.Headers.ETag?.Tag.Trim('"'));
-        Assert.Equal(content, await getResponse.Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
 
         using var scope = factory.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<VerifyBlobIntegrityJob>().ExecuteAsync();

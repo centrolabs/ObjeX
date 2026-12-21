@@ -26,7 +26,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var response = await PostAsync("post-no-expiry.txt", PolicyJson(null));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("expiration", await response.Content.ReadAsStringAsync());
+        Assert.Contains("expiration", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var response = await PostAsync("post-bad-expiry.txt", PolicyJson("whenever"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("expiration", await response.Content.ReadAsStringAsync());
+        Assert.Contains("expiration", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var response = await PostAsync("post-expired.txt", PolicyJson(DateTime.UtcNow.AddMinutes(-1).ToString("o")));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("expired", await response.Content.ReadAsStringAsync());
+        Assert.Contains("expired", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             PolicyJson(DateTime.UtcNow.AddMinutes(-30).ToString("yyyy-MM-dd'T'HH:mm:ss")));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("expired", await response.Content.ReadAsStringAsync());
+        Assert.Contains("expired", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             PolicyJson(DateTime.UtcNow.AddMinutes(5).ToString("o")), corruptSignature: true);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("SignatureDoesNotMatch", await response.Content.ReadAsStringAsync());
+        Assert.Contains("SignatureDoesNotMatch", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var response = await PostAsync("post-extra.txt", PolicyJson(DateTime.UtcNow.AddMinutes(5).ToString("o")), extraField: "x-amz-meta-owner");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("x-amz-meta-owner", await response.Content.ReadAsStringAsync());
+        Assert.Contains("x-amz-meta-owner", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

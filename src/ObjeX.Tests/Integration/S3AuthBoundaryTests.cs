@@ -12,9 +12,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/");
         // No auth headers, just Host
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("AccessDenied", body);
     }
 
@@ -23,9 +23,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/");
         S3RequestSigner.SignRequest(request, "OBXBADKEY9999999999", factory.SecretAccessKey);
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("InvalidAccessKeyId", body);
     }
 
@@ -35,9 +35,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var request = new HttpRequestMessage(HttpMethod.Get, "/");
         // Sign with correct key but wrong secret
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, "WrongSecretKeyThatDoesNotMatchAtAll12345678");
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("SignatureDoesNotMatch", body);
     }
 
@@ -49,9 +49,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         S3RequestSigner.SignRequestWithTimestamp(
             request, factory.AccessKeyId, factory.SecretAccessKey,
             DateTime.UtcNow.AddMinutes(-20));
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("RequestExpired", body);
     }
 
@@ -60,9 +60,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("ListAllMyBucketsResult", body);
     }
 
@@ -77,12 +77,12 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey, content,
             contentSha256: "UNSIGNED-PAYLOAD");
 
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var get = new HttpRequestMessage(HttpMethod.Get, "/test-bucket/unsigned-payload.txt");
         S3RequestSigner.SignRequest(get, factory.AccessKeyId, factory.SecretAccessKey);
-        Assert.Equal(content, await (await _client.SendAsync(get)).Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await (await _client.SendAsync(get, TestContext.Current.CancellationToken)).Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -98,9 +98,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey,
             contentSha256: declared);
 
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("SignatureDoesNotMatch", await response.Content.ReadAsStringAsync());
+        Assert.Contains("SignatureDoesNotMatch", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Generate presigned URL (points to localhost:9000)
         var presignedUrl = PresignedUrlGenerator.Generate(
@@ -124,9 +124,9 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         // Fetch via presigned URL — no Authorization header needed
         var getRequest = new HttpRequestMessage(HttpMethod.Get, presignedUrl);
         // Don't sign — presigned URL carries auth in query params
-        var response = await _client.SendAsync(getRequest);
+        var response = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var downloaded = await response.Content.ReadAsByteArrayAsync();
+        var downloaded = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -139,7 +139,7 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Generate presigned URL with 1s expiry
         var presignedUrl = PresignedUrlGenerator.Generate(
@@ -148,10 +148,10 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
             expiresSeconds: 1);
 
         // Wait for expiry
-        await Task.Delay(3000);
+        await Task.Delay(3000, TestContext.Current.CancellationToken);
 
         var getRequest = new HttpRequestMessage(HttpMethod.Get, presignedUrl);
-        var response = await _client.SendAsync(getRequest);
+        var response = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

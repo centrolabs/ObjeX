@@ -28,7 +28,7 @@ public class JobParameterTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     {
         var file = Path.Combine(factory.BlobBasePath, "test-bucket", "ee", "ee", new string('e', 64) + ".blob");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        await File.WriteAllBytesAsync(file, "orphan"u8.ToArray());
+        await File.WriteAllBytesAsync(file, "orphan"u8.ToArray(), TestContext.Current.CancellationToken);
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-30));
 
         await SetAsync(graceMinutes: null, abandonedDays: null);
@@ -48,10 +48,10 @@ public class JobParameterTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
             BucketName = "test-bucket", Key = "parameter/upload.bin", ContentType = "application/octet-stream",
             InitiatedByUserId = "test", CreatedAt = DateTime.UtcNow.AddDays(-3),
         };
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ObjeXDbContext>>().CreateDbContextAsync())
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ObjeXDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             db.MultipartUploads.Add(upload);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await SetAsync(graceMinutes: null, abandonedDays: null);

@@ -46,7 +46,7 @@ public class BackgroundJobsTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     public async Task RegisterRecurringJobs_KeepsADisabledJobDisabled()
     {
         await factory.Services.GetRequiredService<IJobScheduler>()
-            .SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", false, "0 5 * * 0", "UTC"), "test");
+            .SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", false, "0 5 * * 0", "UTC"), "test", TestContext.Current.CancellationToken);
 
         BackgroundJobs.RegisterRecurringJobs(factory.Services);
 
@@ -60,7 +60,7 @@ public class BackgroundJobsTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     {
         using var first = new ObjeXFactory();
         await first.Services.GetRequiredService<IJobScheduler>()
-            .SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "15 1 * * 2", "Europe/Zurich"), "test");
+            .SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "15 1 * * 2", "Europe/Zurich"), "test", TestContext.Current.CancellationToken);
 
         using var second = first.Restart();
         using var connection = second.Services.GetRequiredService<JobStorage>().GetConnection();

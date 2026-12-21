@@ -21,7 +21,7 @@ public class ObjectDownloadTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var key = await UploadAsync(contentType, body);
         var client = await CreateLoggedInUiClientAsync();
 
-        var response = await client.GetAsync($"/api/objects/test-bucket/{key}");
+        var response = await client.GetAsync($"/api/objects/test-bucket/{key}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
@@ -36,7 +36,7 @@ public class ObjectDownloadTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var key = await UploadAsync("text/plain; charset=utf-8", "hello world");
         var client = await CreateLoggedInUiClientAsync();
 
-        var response = await client.GetAsync($"/api/objects/test-bucket/{key}");
+        var response = await client.GetAsync($"/api/objects/test-bucket/{key}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         // Parameters must be stripped before the allowlist comparison.
@@ -53,7 +53,7 @@ public class ObjectDownloadTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var key = await UploadAsync(contentType, body);
         var client = await CreateLoggedInUiClientAsync();
 
-        var response = await client.GetAsync($"/api/objects/test-bucket/{key}?download=true");
+        var response = await client.GetAsync($"/api/objects/test-bucket/{key}?download=true", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
@@ -71,21 +71,21 @@ public class ObjectDownloadTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
             var metadata = scope.ServiceProvider.GetRequiredService<IMetadataService>();
             foreach (var key in keys)
             {
-                var path = await storage.StoreAsync("test-bucket", key, new MemoryStream("payload"u8.ToArray()));
+                var path = await storage.StoreAsync("test-bucket", key, new MemoryStream("payload"u8.ToArray()), TestContext.Current.CancellationToken);
                 await metadata.SaveObjectAsync(new BlobObject
                 {
                     BucketName = "test-bucket", Key = key, ETag = "e", Size = 7,
                     ContentType = "text/plain", StoragePath = path
-                });
+                }, ctk: TestContext.Current.CancellationToken);
             }
         }
         var client = await CreateLoggedInUiClientAsync();
 
         var query = string.Join("&", keys.Select(k => $"keys={Uri.EscapeDataString(k)}"));
-        var response = await client.GetAsync($"/api/objects/test-bucket/download?{query}");
+        var response = await client.GetAsync($"/api/objects/test-bucket/download?{query}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync());
+        using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
         Assert.Equal([$"{id}/evil.txt", $"{id}/other.txt"], zip.Entries.Select(e => e.FullName).Order());
     }
 

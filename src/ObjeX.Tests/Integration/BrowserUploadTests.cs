@@ -82,10 +82,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         await CreateBucketAsync("upload-stats", session.UserId);
         var data = Encoding.UTF8.GetBytes("hello from the browser");
 
-        var response = await session.PutAsync(FileHelper.UploadUrl("upload-stats", "docs/hello.txt"), Body(data, "text/plain"));
+        var response = await session.PutAsync(FileHelper.UploadUrl("upload-stats", "docs/hello.txt"), Body(data, "text/plain"), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<UploadResult>();
+        var result = await response.Content.ReadFromJsonAsync<UploadResult>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(new UploadResult("docs/hello.txt", data.Length, Md5Hex(data)), result);
 
         var obj = await GetObjectAsync("upload-stats", "docs/hello.txt");
@@ -97,11 +97,11 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        var bucket = await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "upload-stats");
+        var bucket = await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "upload-stats", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, bucket.ObjectCount);
         Assert.Equal(data.Length, bucket.TotalSize);
         Assert.True(await db.AuditEntries.AnyAsync(a =>
-            a.Action == "PutObject" && a.UserId == session.UserId && a.BucketName == "upload-stats" && a.Key == "docs/hello.txt"));
+            a.Action == "PutObject" && a.UserId == session.UserId && a.BucketName == "upload-stats" && a.Key == "docs/hello.txt", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "untyped.bin"), new ByteArrayContent([1, 2, 3]));
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "untyped.bin"), new ByteArrayContent([1, 2, 3]), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", (await GetObjectAsync(Bucket, "untyped.bin"))!.ContentType);
@@ -120,7 +120,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var client = factory.CreateClient(new() { AllowAutoRedirect = false });
 
-        var response = await client.PutAsync(FileHelper.UploadUrl(Bucket, "anonymous.txt"), Body([1, 2, 3]));
+        var response = await client.PutAsync(FileHelper.UploadUrl(Bucket, "anonymous.txt"), Body([1, 2, 3]), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Null(response.Headers.Location);
@@ -132,10 +132,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.Client.PutAsync(FileHelper.UploadUrl(Bucket, "no-token.txt"), Body([1, 2, 3]));
+        var response = await session.Client.PutAsync(FileHelper.UploadUrl(Bucket, "no-token.txt"), Body([1, 2, 3]), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>())?.Error);
+        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>(cancellationToken: TestContext.Current.CancellationToken))?.Error);
         Assert.Null(await GetObjectAsync(Bucket, "no-token.txt"));
     }
 
@@ -144,7 +144,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "wrong-token.txt"), Body([1, 2, 3]), token: "not-a-token");
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "wrong-token.txt"), Body([1, 2, 3]), token: "not-a-token", ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(await GetObjectAsync(Bucket, "wrong-token.txt"));
@@ -156,12 +156,11 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var admin = await AdminAsync();
         await CreateUserAsync("upload-token-other", "User");
 
-        var response = await admin.PutAsync(FileHelper.UploadUrl(Bucket, "other-token.txt"), Body([1, 2, 3]),
-            token: await admin.RequestTokenForAsync("upload-token-other"));
+        var response = await admin.PutAsync(FileHelper.UploadUrl(Bucket, "other-token.txt"), Body([1, 2, 3]), token: await admin.RequestTokenForAsync("upload-token-other"), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(HttpStatusCode.OK,
-            (await admin.PutAsync(FileHelper.UploadUrl(Bucket, "own-token.txt"), Body([1]), token: await admin.RequestTokenForAsync("admin"))).StatusCode);
+            (await admin.PutAsync(FileHelper.UploadUrl(Bucket, "own-token.txt"), Body([1]), token: await admin.RequestTokenForAsync("admin"), ctk: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -169,8 +168,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "chunked.bin"),
-            new GeneratedContent(1024, pauseAt: long.MaxValue, pause: () => Task.CompletedTask, announceLength: false));
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "chunked.bin"), new GeneratedContent(1024, pauseAt: long.MaxValue, pause: () => Task.CompletedTask, announceLength: false), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.LengthRequired, response.StatusCode);
         Assert.Null(await GetObjectAsync(Bucket, "chunked.bin"));
@@ -190,7 +188,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
             return Task.CompletedTask;
         });
 
-        var response = await owner.PutAsync(FileHelper.UploadUrl("upload-early", "huge.bin"), content);
+        var response = await owner.PutAsync(FileHelper.UploadUrl("upload-early", "huge.bin"), content, ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode)507, response.StatusCode);
         Assert.False(stagedWhileSending);
@@ -206,18 +204,18 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         await CreateUserAsync("upload-manager", "Manager");
 
         var stranger = await UiSession.LoginAsync(factory, "upload-stranger", "test1234");
-        var refused = await stranger.PutAsync(FileHelper.UploadUrl("upload-owned", "stranger.txt"), Body([1]));
+        var refused = await stranger.PutAsync(FileHelper.UploadUrl("upload-owned", "stranger.txt"), Body([1]), ctk: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
         Assert.Null(await GetObjectAsync("upload-owned", "stranger.txt"));
 
         var manager = await UiSession.LoginAsync(factory, "upload-manager", "test1234");
-        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(FileHelper.UploadUrl("upload-owned", "manager.txt"), Body([1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(FileHelper.UploadUrl("upload-owned", "manager.txt"), Body([1]), ctk: TestContext.Current.CancellationToken)).StatusCode);
 
         var admin = await AdminAsync();
-        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(FileHelper.UploadUrl("upload-owned", "admin.txt"), Body([1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(FileHelper.UploadUrl("upload-owned", "admin.txt"), Body([1]), ctk: TestContext.Current.CancellationToken)).StatusCode);
 
         var owner = await UiSession.LoginAsync(factory, "upload-owner", "test1234");
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsync(FileHelper.UploadUrl("upload-owned", "owner.txt"), Body([1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsync(FileHelper.UploadUrl("upload-owned", "owner.txt"), Body([1]), ctk: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -225,7 +223,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.PutAsync(FileHelper.UploadUrl("no-such-bucket", "a.txt"), Body([1]));
+        var response = await session.PutAsync(FileHelper.UploadUrl("no-such-bucket", "a.txt"), Body([1]), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -240,16 +238,16 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var url = FileHelper.UploadUrl("upload-quota", "same.bin");
 
         var first = RandomNumberGenerator.GetBytes(800);
-        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(url, Body(first))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(url, Body(first), ctk: TestContext.Current.CancellationToken)).StatusCode);
 
         // 800 + 900 exceeds the owner's quota; the growth of 100 over the stored 800 does not.
         var second = RandomNumberGenerator.GetBytes(900);
-        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(url, Body(second))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PutAsync(url, Body(second), ctk: TestContext.Current.CancellationToken)).StatusCode);
 
         var tooBig = RandomNumberGenerator.GetBytes(1001);
-        var refused = await manager.PutAsync(url, Body(tooBig));
+        var refused = await manager.PutAsync(url, Body(tooBig), ctk: TestContext.Current.CancellationToken);
         Assert.Equal((HttpStatusCode)507, refused.StatusCode);
-        Assert.NotNull((await refused.Content.ReadFromJsonAsync<ErrorResult>())?.Error);
+        Assert.NotNull((await refused.Content.ReadFromJsonAsync<ErrorResult>(cancellationToken: TestContext.Current.CancellationToken))?.Error);
 
         var kept = await GetObjectAsync("upload-quota", "same.bin");
         Assert.Equal(900, kept!.Size);
@@ -273,7 +271,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         Assert.Equal(2, responses.Count(r => r.StatusCode == (HttpStatusCode)507));
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        Assert.Equal(600, (await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "upload-race")).TotalSize);
+        Assert.Equal(600, (await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "upload-race", cancellationToken: TestContext.Current.CancellationToken)).TotalSize);
         Assert.Empty(BucketFiles("upload-race", "*.tmp"));
     }
 
@@ -284,10 +282,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var session = await UiSession.LoginAsync(lowDisk, "admin", "admin");
         var before = BucketFiles(Bucket).Length;
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "disk-full.txt"), Body([1, 2, 3]));
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, "disk-full.txt"), Body([1, 2, 3]), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode)507, response.StatusCode);
-        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>())?.Error);
+        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>(cancellationToken: TestContext.Current.CancellationToken))?.Error);
         Assert.Null(await GetObjectAsync(Bucket, "disk-full.txt"));
         Assert.Equal(before, BucketFiles(Bucket).Length);
     }
@@ -301,10 +299,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var session = await AdminAsync();
         var before = BucketFiles(Bucket).Length;
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, key), Body([1, 2, 3]));
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, key), Body([1, 2, 3]), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>())?.Error);
+        Assert.NotNull((await response.Content.ReadFromJsonAsync<ErrorResult>(cancellationToken: TestContext.Current.CancellationToken))?.Error);
         Assert.Null(await GetObjectAsync(Bucket, key));
         Assert.Equal(before, BucketFiles(Bucket).Length);
     }
@@ -327,10 +325,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         var session = await AdminAsync();
 
-        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, key), Body([42]));
+        var response = await session.PutAsync(FileHelper.UploadUrl(Bucket, key), Body([42]), ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(key, (await response.Content.ReadFromJsonAsync<UploadResult>())!.Key);
+        Assert.Equal(key, (await response.Content.ReadFromJsonAsync<UploadResult>(cancellationToken: TestContext.Current.CancellationToken))!.Key);
         var stored = await GetObjectAsync(Bucket, key);
         Assert.NotNull(stored);
         Assert.Equal(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(stored.Key));
@@ -345,10 +343,10 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         // Halfway through the body the staged file must already hold data; a buffered body is only written once complete.
         var content = new GeneratedContent(size, pauseAt: 20L * 1024 * 1024, pause: () => WaitForStagedDataAsync("upload-stream"));
 
-        var response = await session.PutAsync(FileHelper.UploadUrl("upload-stream", "big.bin"), content);
+        var response = await session.PutAsync(FileHelper.UploadUrl("upload-stream", "big.bin"), content, ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<UploadResult>();
+        var result = await response.Content.ReadFromJsonAsync<UploadResult>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(size, result!.Size);
         Assert.Equal(content.Md5Hex, result.ETag);
         Assert.Equal(size, (await GetObjectAsync("upload-stream", "big.bin"))!.Size);
@@ -374,7 +372,7 @@ public class BrowserUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         // The server cleans up after the client has already given up, so wait for it.
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (BucketFiles("upload-abort", "*.tmp").Length > 0 && DateTime.UtcNow < deadline)
-            await Task.Delay(50);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Empty(BucketFiles("upload-abort", "*.tmp"));
         Assert.Empty(BucketFiles("upload-abort"));
         Assert.Null(await GetObjectAsync("upload-abort", "partial.bin"));

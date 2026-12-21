@@ -39,16 +39,16 @@ public class OrphanCleanupTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
             await db.BlobObjects.Where(o => o.Key == "orphan/moved.txt")
-                .ExecuteUpdateAsync(s => s.SetProperty(o => o.StoragePath, o => "/old/volume/" + o.StoragePath));
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.StoragePath, o => "/old/volume/" + o.StoragePath), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         await RunCleanupAsync();
 
         var get = new HttpRequestMessage(HttpMethod.Get, "/test-bucket/orphan/moved.txt");
         S3RequestSigner.SignRequest(get, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _s3.SendAsync(get);
+        var response = await _s3.SendAsync(get, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(body, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(body, await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class OrphanCleanupTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         // A blob whose row is not written yet looks exactly like this: a new .blob file with no metadata.
         var inFlight = Path.Combine(bucketDir, "ff", "ff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.blob");
         Directory.CreateDirectory(Path.GetDirectoryName(inFlight)!);
-        await File.WriteAllBytesAsync(inFlight, "in flight"u8.ToArray());
+        await File.WriteAllBytesAsync(inFlight, "in flight"u8.ToArray(), TestContext.Current.CancellationToken);
 
         await RunCleanupAsync();
         Assert.True(File.Exists(inFlight), "a blob written during the run must not be deleted");

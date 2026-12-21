@@ -67,7 +67,7 @@ public class AwsChunkedUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
 
         var get = await SendAsync(HttpMethod.Get, $"/test-bucket/{key}");
-        Assert.Equal(data, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(data, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal(data.Length, get.Content.Headers.ContentLength);
     }
 
@@ -78,10 +78,10 @@ public class AwsChunkedUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
         var request = new HttpRequestMessage(HttpMethod.Put, "/test-bucket/chunked/truncated.txt") { Content = new ByteArrayContent(body) };
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey, body, contentSha256: "STREAMING-UNSIGNED-PAYLOAD-TRAILER");
 
-        var response = await _s3.SendAsync(request);
+        var response = await _s3.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("<Code>IncompleteBody</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>IncompleteBody</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -94,12 +94,12 @@ public class AwsChunkedUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
         var part2 = Encoding.UTF8.GetBytes("second part sent with an unsigned trailer");
 
         var init = await SendAsync(HttpMethod.Post, $"/test-bucket/{key}?uploads");
-        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
+        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
 
         var up1 = await SendChunkedAsync(HttpMethod.Put, $"/test-bucket/{key}?partNumber=1&uploadId={uploadId}", part1, signedChunks: true, chunkSize: 64 * 1024);
         var up2 = await SendChunkedAsync(HttpMethod.Put, $"/test-bucket/{key}?partNumber=2&uploadId={uploadId}", part2, signedChunks: false);
-        Assert.True(up1.StatusCode == HttpStatusCode.OK, await up1.Content.ReadAsStringAsync());
-        Assert.True(up2.StatusCode == HttpStatusCode.OK, await up2.Content.ReadAsStringAsync());
+        Assert.True(up1.StatusCode == HttpStatusCode.OK, await up1.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.True(up2.StatusCode == HttpStatusCode.OK, await up2.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var completeXml = Encoding.UTF8.GetBytes(
             "<CompleteMultipartUpload>" +
@@ -110,7 +110,7 @@ public class AwsChunkedUploadTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
 
         var get = await SendAsync(HttpMethod.Get, $"/test-bucket/{key}");
-        Assert.Equal(part1.Concat(part2).ToArray(), await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(part1.Concat(part2).ToArray(), await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal(part1.Length + part2.Length, get.Content.Headers.ContentLength);
     }
 }

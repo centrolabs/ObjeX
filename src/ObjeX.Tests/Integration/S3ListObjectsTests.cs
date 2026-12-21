@@ -17,10 +17,10 @@ public class S3ListObjectsTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         var listRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}?list-type=2");
         S3RequestSigner.SignRequest(listRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(listRequest);
+        var response = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var xml = await response.Content.ReadAsStringAsync();
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("ListBucketResult", xml);
         Assert.Contains(key, xml);
     }
@@ -41,8 +41,8 @@ public class S3ListObjectsTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var listRequest = new HttpRequestMessage(HttpMethod.Get,
             $"/{bucket}?list-type=2&prefix={Uri.EscapeDataString(prefix)}");
         S3RequestSigner.SignRequest(listRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(listRequest);
-        var xml = await response.Content.ReadAsStringAsync();
+        var response = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains(key1, xml);
         Assert.Contains(key2, xml);
@@ -63,8 +63,8 @@ public class S3ListObjectsTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var listRequest = new HttpRequestMessage(HttpMethod.Get,
             $"/{bucket}?list-type=2&prefix={Uri.EscapeDataString(folder)}&delimiter=/");
         S3RequestSigner.SignRequest(listRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(listRequest);
-        var xml = await response.Content.ReadAsStringAsync();
+        var response = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // direct.txt should be listed as an object
         Assert.Contains("direct.txt", xml);
@@ -79,10 +79,10 @@ public class S3ListObjectsTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var bucket = "test-bucket";
         var listRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}");
         S3RequestSigner.SignRequest(listRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(listRequest);
+        var response = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var xml = await response.Content.ReadAsStringAsync();
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("ListBucketResult", xml);
     }
 
