@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using ObjeX.Core.Interfaces;
 using ObjeX.Core.Models;
 using ObjeX.Infrastructure.Data;
 using ObjeX.Infrastructure.Jobs;
@@ -27,11 +26,6 @@ public class JobParameterTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     [Fact]
     public async Task OrphanCleanup_KeepsFilesYoungerThanTheGrace_StoredOrDefault()
     {
-        await RunAsync(async sp =>
-        {
-            await sp.GetRequiredService<IObjectStorageService>().StoreAsync("test-bucket", "parameter/known.txt", new MemoryStream("known"u8.ToArray()));
-            return await sp.GetRequiredService<IMetadataService>().SaveObjectAsync(new BlobObject { BucketName = "test-bucket", Key = "parameter/known.txt", ETag = "e", Size = 5 });
-        });
         var file = Path.Combine(factory.BlobBasePath, "test-bucket", "ee", "ee", new string('e', 64) + ".blob");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         await File.WriteAllBytesAsync(file, "orphan"u8.ToArray(), TestContext.Current.CancellationToken);

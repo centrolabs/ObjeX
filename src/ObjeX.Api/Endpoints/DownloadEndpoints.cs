@@ -28,12 +28,15 @@ public static class DownloadEndpoints
             if (obj is null)
                 return Results.NotFound();
 
+            var stream = await storage.RetrieveAsync(bucketName, key);
+
             // Multipart ETags hash the part MD5s, not the blob.
             if (ctx.Request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag)
-                && await ETags.ComputeAsync(storage, bucketName, key, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
+                && await ETags.ComputeAsync(stream, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
+            {
+                await stream.DisposeAsync();
                 return Results.Problem($"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", statusCode: 500);
-
-            var stream = await storage.RetrieveAsync(bucketName, key);
+            }
 
             var mediaType = InlineMediaTypes.MediaType(obj.ContentType);
             var inline = download != true && InlineMediaTypes.IsInlineSafe(mediaType);

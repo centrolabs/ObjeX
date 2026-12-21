@@ -127,7 +127,7 @@ else
                 <Template Context="row">
                     <OxRowActions>
                         <OxMenuButton Label="@($"More actions for {row.Username}")">
-                            @if (row.IsLocked)
+                            @if (row.IsLocked && (_currentUserIsAdmin || CanManage(row)))
                             {
                                 <OxMenuItem Icon="lock_open" OnClick="@(() => Unlock(row))">Unlock</OxMenuItem>
                             }
@@ -419,7 +419,7 @@ else
     {
         if (!await ConfirmDialog.AskAsync(DialogService, "Unlock", $"Unlock \"{row.Username}\"? Failed login attempts are reset.", "Unlock")) return;
 
-        var user = await UserManager.FindByIdAsync(row.Id);
+        var user = _currentUserIsAdmin ? await UserManager.FindByIdAsync(row.Id) : await FindManagedAsync(row.Id);
         if (user is null) return;
 
         await UserManager.SetLockoutEndDateAsync(user, null);

@@ -77,7 +77,7 @@ public class OrphanCleanupTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var existing = Directory.EnumerateFiles(factory.BlobBasePath, "*.blob", SearchOption.AllDirectories).Count();
         var dir = Path.Combine(factory.BlobBasePath, "lost-db", "00", "00");
         Directory.CreateDirectory(dir);
-        var orphans = Enumerable.Range(0, existing + 1).Select(i => Path.Combine(dir, $"{i:x64}.blob")).ToList();
+        var orphans = Enumerable.Range(0, Math.Max(existing + 1, CleanupOrphanedBlobsJob.SafetyMinimum)).Select(i => Path.Combine(dir, $"{i:x64}.blob")).ToList();
         foreach (var file in orphans)
         {
             await File.WriteAllTextAsync(file, "x", TestContext.Current.CancellationToken);

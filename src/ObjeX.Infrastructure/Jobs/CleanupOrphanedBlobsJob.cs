@@ -17,6 +17,7 @@ public class CleanupOrphanedBlobsJob(
 {
     // A blob is written before its row; anything this recent may belong to an upload still in flight.
     public const int DefaultGraceMinutes = 60;
+    public const int SafetyMinimum = 10;
 
     public async Task<CleanupResult> ExecuteAsync()
     {
@@ -38,9 +39,10 @@ public class CleanupOrphanedBlobsJob(
             .ToList();
 
         // Half the blobs gone at once means the database does not match the volume (empty, wrong or restored), not orphans.
-        if (orphans.Count * 2 > files.Count)
+        if (orphans.Count >= SafetyMinimum && orphans.Count * 2 > files.Count)
             throw new InvalidOperationException(
-                $"Refusing to delete {orphans.Count} of {files.Count} blobs: the database knows {knownPaths.Count} objects. Check the connection string and the data volume.");
+                $"Refusing to delete {orphans.Count} of {files.Count} blobs: the database knows {knownPaths.Count} objects. " +
+                $"Check the connection string and the data volume; delete true leftovers under {storageService.BasePath} by hand.");
 
         foreach (var file in orphans)
             File.Delete(file);

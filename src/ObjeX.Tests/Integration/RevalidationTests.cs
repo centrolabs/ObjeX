@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -8,12 +9,20 @@ namespace ObjeX.Tests.Integration;
 
 public class RevalidationTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
 {
+    [Fact]
+    public void Circuits_UseTheRevalidatingProvider()
+    {
+        using var scope = factory.CreateScope();
+        Assert.IsType<RevalidatingIdentityStateProvider>(scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>());
+    }
+
     [Theory]
-    [InlineData("none")]
-    [InlineData("deactivate")]
-    [InlineData("stamp")]
-    [InlineData("delete")]
-    public async Task Circuit_EndsOnceTheAccountChanges(string change)
+    [InlineData("none", true)]
+    [InlineData("rename", true)]
+    [InlineData("deactivate", false)]
+    [InlineData("stamp", false)]
+    [InlineData("delete", false)]
+    public async Task Circuit_EndsOnceTheAccountChanges(string change, bool current)
     {
         using var scope = factory.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
@@ -24,11 +33,12 @@ public class RevalidationTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
 
         switch (change)
         {
+            case "rename": user.UserName = $"reval-renamed"; user.Email = "reval-renamed@test.local"; await users.UpdateAsync(user); break;
             case "deactivate": user.IsDeactivated = true; await users.UpdateAsync(user); break;
             case "stamp": await users.UpdateSecurityStampAsync(user); break;
             case "delete": await users.DeleteAsync(user); break;
         }
 
-        Assert.Equal(change == "none", await RevalidatingIdentityStateProvider.IsCurrentAsync(users, principal, stampClaim));
+        Assert.Equal(current, await RevalidatingIdentityStateProvider.IsCurrentAsync(users, principal, stampClaim));
     }
 }

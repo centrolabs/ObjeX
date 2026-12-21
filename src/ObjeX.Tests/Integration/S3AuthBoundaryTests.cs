@@ -169,6 +169,16 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
     }
 
     [Fact]
+    public async Task CloudFrontId_NeedsNoSignature()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket");
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+        request.Headers.Add("X-Amz-Cf-Id", "added-by-cloudfront");
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task PresignedPut_WithAddedCopySource_Returns403()
     {
         var url = PresignedUrlGenerator.Generate("http://localhost:9000", "test-bucket", "presigned-copy.txt",

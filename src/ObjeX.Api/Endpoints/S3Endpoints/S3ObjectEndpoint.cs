@@ -278,13 +278,16 @@ public static class S3ObjectEndpoint
 
             ObjectHeaders.Apply(ctx.Response, obj.CustomMetadata);
 
-            // Opt-in integrity check, hashed from disk before streaming. Multipart ETags hash the part MD5s, not the blob.
+            var stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
+
+            // Opt-in integrity check of the stream that is sent. Multipart ETags hash the part MD5s, not the blob.
             if (request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag)
-                && await ETags.ComputeAsync(storage, bucket, key, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
+                && await ETags.ComputeAsync(stream, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
+            {
+                await stream.DisposeAsync();
                 return S3Xml.Error(S3Errors.InternalError,
                     $"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", 500);
-
-            var stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
+            }
 
             var fileName = Path.GetFileName(obj.Key);
 

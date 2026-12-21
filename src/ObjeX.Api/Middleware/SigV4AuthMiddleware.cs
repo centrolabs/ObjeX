@@ -87,7 +87,9 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
             return;
         }
 
+        // x-amz-cf-id is added by CloudFront on the way to the origin; no client can sign it.
         if (context.Request.Headers.Keys.FirstOrDefault(h => h.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase)
+                && !h.Equals("x-amz-cf-id", StringComparison.OrdinalIgnoreCase)
                 && !parsed.SignedHeaders.Contains(h, StringComparer.OrdinalIgnoreCase)) is { } unsigned)
         {
             await WriteError(context, S3Errors.AccessDenied, $"There were headers present in the request which were not signed: {unsigned.ToLowerInvariant()}", 403);

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using ObjeX.Api.Options;
 using ObjeX.Core.Models;
@@ -82,6 +83,26 @@ public static class AccountEndpoints
             logger.LogWarning("Failed login attempt for {Login} from {IP}", sanitizedLogin, ip);
             return Results.Redirect(LoginRedirect(null));
         }).DisableAntiforgery(); // Login.razor uses a plain HTML form (not a Blazor form) — antiforgery token generation from static SSR is non-trivial. Login CSRF is low impact (attacker can only log the victim into the attacker's account). Account lockout limits abuse.
+
+        // The circuit cannot reissue the cookie, so the forced password is set here: ResetPasswordAsync changes the security stamp.
+        app.MapPost("/account/change-password", async (HttpContext ctx, [FromForm] string password, [FromForm] string confirm,
+            UserManager<User> users, SignInManager<User> signIn) =>
+        {
+            if (await users.GetUserAsync(ctx.User) is not { MustChangePassword: true } user)
+                return Results.Redirect("/");
+
+            var error = password != confirm ? "Passwords do not match."
+                : password.Length < 4 ? "Password must be at least 4 characters."
+                : (await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), password)).Errors.FirstOrDefault()?.Description;
+            if (error is not null)
+                return Results.Redirect($"/change-password?error={Uri.EscapeDataString(error)}");
+
+            user.MustChangePassword = false;
+            user.TemporaryPasswordExpiresAt = null;
+            await users.UpdateAsync(user);
+            await signIn.RefreshSignInAsync(user);
+            return Results.Redirect("/");
+        }).RequireAuthorization();
 
         app.MapGet("/account/logout", async (SignInManager<User> signInManager) =>
         {

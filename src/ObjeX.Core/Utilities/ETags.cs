@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using ObjeX.Core.Interfaces;
 
 namespace ObjeX.Core.Utilities;
 
@@ -9,10 +8,11 @@ public static class ETags
     public static bool IsMultipart(string? etag) =>
         etag is not null && etag.Contains('-');
 
-    /// <summary>The plain ETag of the stored blob, hashed from the stream without buffering it.</summary>
-    public static async Task<string> ComputeAsync(IObjectStorageService storage, string bucket, string key, CancellationToken ctk)
+    /// <summary>The plain ETag of a seekable blob, hashed without buffering; the stream is rewound for sending the same bytes.</summary>
+    public static async Task<string> ComputeAsync(Stream blob, CancellationToken ctk)
     {
-        await using var blob = await storage.RetrieveAsync(bucket, key, ctk);
-        return Convert.ToHexStringLower(await MD5.HashDataAsync(blob, ctk));
+        var hash = await MD5.HashDataAsync(blob, ctk);
+        blob.Position = 0;
+        return Convert.ToHexStringLower(hash);
     }
 }

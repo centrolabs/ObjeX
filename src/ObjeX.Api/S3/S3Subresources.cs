@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Primitives;
+
 namespace ObjeX.Api.S3;
 
 /// <summary>
@@ -22,14 +24,15 @@ public static class S3Subresources
         Object.Any(q => request.Query.ContainsKey(q) && !(allowTagging && q == "tagging"));
 
     // No bucket has an Object Lock configuration and no object a customer key; accepting the headers would claim both.
-    public static (string Code, string Message, int Status)? UnsupportedHeaders(HttpRequest request)
+    // Headers, or the form fields of POST Object.
+    public static IResult? UnsupportedFields(IEnumerable<KeyValuePair<string, StringValues>> fields)
     {
-        var names = request.Headers.Keys;
-        if (names.Any(h => h.StartsWith("x-amz-object-lock-", StringComparison.OrdinalIgnoreCase)))
-            return (S3Errors.InvalidRequest, "Bucket is missing Object Lock Configuration", StatusCodes.Status400BadRequest);
-        if (names.Any(h => h.Contains("server-side-encryption-customer-", StringComparison.OrdinalIgnoreCase))
-            || string.Equals(request.Headers["x-amz-bucket-object-lock-enabled"], "true", StringComparison.OrdinalIgnoreCase))
-            return (S3Errors.NotImplemented, "This operation is not yet supported.", StatusCodes.Status501NotImplemented);
+        var list = fields.ToList();
+        if (list.Any(f => f.Key.StartsWith("x-amz-object-lock-", StringComparison.OrdinalIgnoreCase)))
+            return S3Xml.Error(S3Errors.InvalidRequest, "Bucket is missing Object Lock Configuration");
+        if (list.Any(f => f.Key.Contains("server-side-encryption-customer-", StringComparison.OrdinalIgnoreCase)
+                || f.Key.Equals("x-amz-bucket-object-lock-enabled", StringComparison.OrdinalIgnoreCase) && f.Value.ToString().Equals("true", StringComparison.OrdinalIgnoreCase)))
+            return NotImplemented();
         return null;
     }
 
