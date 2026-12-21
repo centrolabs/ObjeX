@@ -12,14 +12,15 @@
 </OxStack>
 
 @code {
+    [Parameter] public string Prefix { get; set; } = "";
+
     string _name = string.Empty;
     string? _error;
 
     void OnCreate()
     {
-        var name = _name.Trim().Trim('/');
-        if (string.IsNullOrEmpty(name)) { _error = "Folder name cannot be empty."; return; }
-        if (name.Contains('/')) { _error = "Use the UI to nest folders — no slashes allowed here."; return; }
-        DialogService.Close(name);
+        var (key, error) = FileHelper.FolderKey(Prefix, _name);
+        if (key is null) { _error = error; return; }
+        DialogService.Close(key);
     }
 }

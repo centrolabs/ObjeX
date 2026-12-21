@@ -11,7 +11,8 @@ public interface IMetadataService
     Task<Bucket> CreateBucketAsync(Bucket bucket, string? auditUserId = null, CancellationToken ctk = default);
     Task<Bucket?> GetBucketAsync(string bucketName, string? ownerFilter = null, CancellationToken ctk = default);
     Task<IEnumerable<Bucket>> ListBucketsAsync(string? ownerFilter = null, CancellationToken ctk = default);
-    Task DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, CancellationToken ctk = default);
+    /// <returns>False when onlyIfEmpty and the bucket holds an object, checked in the delete's own transaction.</returns>
+    Task<bool> DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, bool onlyIfEmpty = false, CancellationToken ctk = default);
     Task<bool> ExistsBucketAsync(string bucketName, CancellationToken ctk = default);
 
     Task<BlobObject> SaveObjectAsync(BlobObject blobObject, string? auditUserId = null, CancellationToken ctk = default);

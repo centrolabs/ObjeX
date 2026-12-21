@@ -119,15 +119,52 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
     }
 
     [Fact]
-    public async Task ListMultipartUploads_ReturnsXml()
+    public async Task ListMultipartUploads_HonoursPrefixAndDelimiter()
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket?uploads");
-        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("ListMultipartUploadsResult", xml);
+        await InitiateAsync("list-uploads-a", "tmp/x.bin");
+        await InitiateAsync("list-uploads-a", "tmp/sub/y.bin");
+        await InitiateAsync("list-uploads-a", "keep/z.bin");
+
+        var xml = await ListUploadsAsync("list-uploads-a", "prefix=tmp/&delimiter=/");
+
+        Assert.Equal(["tmp/x.bin"], Values(xml, "Key"));
+        Assert.Equal(["tmp/sub/"], Values(xml, "Prefix").Skip(1));
     }
+
+    [Fact]
+    public async Task ListMultipartUploads_PagesWithMaxUploadsAndKeyMarker()
+    {
+        await InitiateAsync("list-uploads-b", "b.bin");
+        await InitiateAsync("list-uploads-b", "a.bin");
+
+        var first = await ListUploadsAsync("list-uploads-b", "max-uploads=1");
+        var second = await ListUploadsAsync("list-uploads-b", "key-marker=a.bin");
+
+        Assert.Equal(["a.bin"], Values(first, "Key"));
+        Assert.Contains("<IsTruncated>true</IsTruncated>", first);
+        Assert.Equal(["a.bin"], Values(first, "NextKeyMarker"));
+        Assert.Equal(["b.bin"], Values(second, "Key"));
+    }
+
+    private async Task InitiateAsync(string bucket, string key)
+    {
+        var put = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}");
+        S3RequestSigner.SignRequest(put, factory.AccessKeyId, factory.SecretAccessKey);
+        await _client.SendAsync(put, TestContext.Current.CancellationToken);
+        var init = new HttpRequestMessage(HttpMethod.Post, $"/{bucket}/{key}?uploads");
+        S3RequestSigner.SignRequest(init, factory.AccessKeyId, factory.SecretAccessKey);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(init, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private async Task<string> ListUploadsAsync(string bucket, string query)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}?uploads&{query}");
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+        return await (await _client.SendAsync(request, TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static List<string> Values(string xml, string element) =>
+        System.Xml.Linq.XDocument.Parse(xml).Descendants().Where(e => e.Name.LocalName == element).Select(e => e.Value).ToList();
 
     [Fact]
     public async Task IntegrityCheck_MultipartObject_IsServedAndSkippedByTheJob()

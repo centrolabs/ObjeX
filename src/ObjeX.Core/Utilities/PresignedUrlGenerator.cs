@@ -63,18 +63,6 @@ public static class PresignedUrlGenerator
     private static string ToHex(byte[] bytes) =>
         Convert.ToHexString(bytes).ToLowerInvariant();
 
-    // RFC 3986 unreserved chars: A-Z a-z 0-9 - _ . ~
-    private static string UriEncode(string value)
-    {
-        var sb = new StringBuilder();
-        foreach (var c in value)
-        {
-            if (char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~')
-                sb.Append(c);
-            else
-                foreach (var b in Encoding.UTF8.GetBytes(c.ToString()))
-                    sb.Append($"%{b:X2}");
-        }
-        return sb.ToString();
-    }
+    // Leaves exactly the RFC 3986 unreserved characters and encodes per code point, so keys outside the BMP sign.
+    private static string UriEncode(string value) => Uri.EscapeDataString(value);
 }

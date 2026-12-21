@@ -31,11 +31,12 @@
 
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", content.Text);
+            if (!await JS.InvokeAsync<bool>("ObjeX.copy", content.Text))
+                return; // the browser refused the clipboard
         }
-        catch (JSException)
+        catch (JSDisconnectedException)
         {
-            return; // the browser refused the clipboard
+            return;
         }
         _copied = content.Copied ?? "Copied";
         StateHasChanged();

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ObjeX.Api.S3;
 using ObjeX.Core.Models;
+using ObjeX.Core.Utilities;
 using ObjeX.Infrastructure.Data;
 
 namespace ObjeX.Api.Middleware;
@@ -206,7 +207,7 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
     }
 
     // AWS rejects presigned URLs that live longer than a week; the Settings maximum can only lower this.
-    private const int AwsMaxPresignedExpirySeconds = 604800;
+    private const int AwsMaxPresignedExpirySeconds = S3Conventions.MaxPresignExpirySeconds;
 
     /// <summary>Header-signed requests must be within ±15 minutes of now; presigned URLs live from X-Amz-Date for X-Amz-Expires seconds, capped by <paramref name="maxPresignedExpirySeconds"/>.</summary>
     private static (string Code, string Message, int Status)? CheckTimestamp(HttpRequest request, int maxPresignedExpirySeconds)

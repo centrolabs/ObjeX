@@ -94,6 +94,18 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     }
 
     [Theory]
+    [InlineData("{\"bucket\":5}")]
+    [InlineData("[\"content-length-range\",\"a\",\"b\"]")]
+    public async Task PolicyWithWrongTypes_IsRejectedWithoutServerError(string condition)
+    {
+        var policy = $"{{\"expiration\":\"{DateTime.UtcNow.AddMinutes(5):o}\",\"conditions\":[{condition},[\"starts-with\",\"$key\",\"post-\"]]}}";
+
+        var response = await PostAsync("post-types.txt", policy);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
     [InlineData("x-amz-server-side-encryption-customer-algorithm", HttpStatusCode.NotImplemented)]
     [InlineData("x-amz-object-lock-mode", HttpStatusCode.BadRequest)]
     public async Task CustomerKeyAndObjectLockFields_AreRefused(string field, HttpStatusCode status)

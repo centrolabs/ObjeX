@@ -54,7 +54,8 @@ public class CleanupAbandonedMultipartJob(
             foreach (var dir in Directory.EnumerateDirectories(multipartRoot))
             {
                 var dirName = Path.GetFileName(dir);
-                if (!knownIds.Contains(dirName))
+                // A folder this recent may belong to an upload initiated after knownIds was read.
+                if (!knownIds.Contains(dirName) && Directory.GetLastWriteTimeUtc(dir) < DateTime.UtcNow.AddHours(-1))
                 {
                     try { Directory.Delete(dir, recursive: true); }
                     catch (Exception ex) { logger.LogWarning(ex, "Failed to delete orphaned multipart directory {Dir}", dir); }

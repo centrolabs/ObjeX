@@ -26,9 +26,10 @@
     <Routes @rendermode="InteractiveServer" TimeZoneId="@(HttpContextAccessor.HttpContext?.Request.Cookies["objex-tz"])"
             PreferenceCookies="@UiPreferences.CookiesFrom(HttpContextAccessor.HttpContext?.Request.Cookies)" />
     <ReconnectModal />
+    <div id="blazor-error-ui" role="alert">Something went wrong. <a href="" class="reload">Reload</a><span class="dismiss">✕</span></div>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Colors).Assembly.GetName().Version)"></script>
-    <script>window.ObjeX={triggerDownload:function(u,n){var a=document.createElement('a');a.href=u;a.download=n;document.body.appendChild(a);a.click();document.body.removeChild(a);},getCookie:function(k){var m=document.cookie.split('; ').find(function(r){return r.startsWith(k+'=')});return m?m.split('=')[1]:'';},setCookie:function(k,v){document.cookie=k+'='+v+';path=/;max-age=31536000';},setTheme:function(dark){var c=document.documentElement.classList;c.toggle('ox-dark',dark);c.toggle('ox-light',!dark);},setClass:function(name,on){document.documentElement.classList.toggle(name,on);}}</script>
+    <script>window.ObjeX={triggerDownload:function(u,n){var a=document.createElement('a');a.href=u;a.download=n;document.body.appendChild(a);a.click();document.body.removeChild(a);},getCookie:function(k){var m=document.cookie.split('; ').find(function(r){return r.startsWith(k+'=')});return m?m.split('=')[1]:'';},setCookie:function(k,v){document.cookie=k+'='+v+';path=/;max-age=31536000';},setTheme:function(dark){var c=document.documentElement.classList;c.toggle('ox-dark',dark);c.toggle('ox-light',!dark);},setClass:function(name,on){document.documentElement.classList.toggle(name,on);},copy:function(t){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t).then(function(){return true},function(){return false});var a=document.createElement('textarea');a.value=t;a.className='ox-copy-buffer';document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok;}}</script>
 </body>
 
 </html>

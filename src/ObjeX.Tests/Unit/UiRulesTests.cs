@@ -72,6 +72,18 @@ public class UiRulesTests
         Assert.True(hits.Count == 0, Report("title attribute instead of OxTooltip or data-ox-tooltip", hits));
     }
 
+    // navigator.clipboard is undefined on plain HTTP; ObjeX.copy falls back and reports false instead of throwing.
+    [Fact]
+    public void Clipboard_GoesThroughObjeXCopy()
+    {
+        var hits = Scan(Razor(), new Regex("\"navigator\\.clipboard")).ToList();
+        Assert.True(hits.Count == 0, Report("navigator.clipboard instead of ObjeX.copy", hits));
+    }
+
+    [Fact]
+    public void TheHostDocument_HasTheBlazorErrorUi() =>
+        Assert.Contains("id=\"blazor-error-ui\"", File.ReadAllText(Path.Combine(Src, "ObjeX.Api", "Components", "App.razor")));
+
     [Fact]
     public void TheScan_FindsTheSources()
     {

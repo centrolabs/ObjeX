@@ -190,4 +190,17 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task PresignedUrl_KeyOutsideTheBmp_Returns200()
+    {
+        const string key = "share-\U0001F600.txt";
+        var put = new HttpRequestMessage(HttpMethod.Put, $"/test-bucket/{Uri.EscapeDataString(key)}") { Content = new ByteArrayContent("emoji"u8.ToArray()) };
+        S3RequestSigner.SignRequest(put, factory.AccessKeyId, factory.SecretAccessKey, "emoji"u8.ToArray());
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(put, TestContext.Current.CancellationToken)).StatusCode);
+
+        var url = PresignedUrlGenerator.Generate("http://localhost:9000", "test-bucket", key, factory.AccessKeyId, factory.SecretAccessKey, expiresSeconds: 300);
+
+        Assert.Equal("emoji", await _client.GetStringAsync(url, TestContext.Current.CancellationToken));
+    }
 }

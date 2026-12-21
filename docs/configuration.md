@@ -9,7 +9,7 @@ ObjeX runs without configuration. Set values in `appsettings.json` or as environ
 | `Server:UiPort` | `9001` | Web UI, health, metrics |
 | `Server:S3Port` | `9000` | S3 API, AWS Signature V4 |
 | `S3:PublicUrl` | `http://localhost:9000` | Public S3 URL, used in presigned links and the UI |
-| `Database:Provider` | `sqlite` | `sqlite` or `postgresql` |
+| `Database:Provider` | `sqlite` | `sqlite` or `postgresql`; the env var `DATABASE_PROVIDER` works too |
 | `ConnectionStrings:DefaultConnection` | `Data Source=./data/db/objex.db` | `Data Source=/data/db/objex.db` in the container |
 | `Database:AutoMigrate` | `true` | Run schema migrations on startup |
 | `Search:TrigramIndex` | `true` | PostgreSQL only: search index on object keys. See [PostgreSQL search index](#postgresql-search-index) |
@@ -29,7 +29,7 @@ ObjeX runs without configuration. Set values in `appsettings.json` or as environ
 
 Relative paths resolve against the content root: `src/ObjeX.Api/` under `dotnet run`, `/app` in the container.
 
-Logs always go to stdout. Outside the container they also go to `./data/logs/objex-YYYYMMDD.log`: daily, 30 days retention, compact JSON. The container writes no log file; read its logs with `docker logs` or `kubectl logs`. An empty `Log:FilePath` turns the file off.
+Logs always go to stdout. Outside the container they also go to `./data/logs/objex-YYYYMMDD.log`: daily, 30 days retention, compact JSON. The container writes no log file; read its logs with `docker logs` or `kubectl logs`. An empty `Log:FilePath` turns the file off. Log levels are Serilog settings: `Serilog__MinimumLevel__Default=Warning`, or per source `Serilog__MinimumLevel__Override__Microsoft.EntityFrameworkCore.Database.Command=Information` for the SQL statements. `Logging:LogLevel` has no effect.
 
 Presigned URL expiry (default 1 hour, max 7 days) and storage quotas are set in the web UI under **Settings**, not in configuration.
 

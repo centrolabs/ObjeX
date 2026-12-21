@@ -8,6 +8,13 @@ public class StorageSpaceStatusTests
     private const long Total = 100L * 1024 * 1024 * 1024;
 
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(100L * 1024 * 1024, true)]
+    [InlineData(500L * 1024 * 1024 + 1, false)]
+    public void Fits_CountsTheUpload(long upload, bool fits) =>
+        Assert.Equal(fits, new StorageSpaceStatus(2 * Min, Total, Min).Fits(upload));
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(Min - 1)]

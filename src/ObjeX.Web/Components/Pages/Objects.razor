@@ -474,10 +474,11 @@
 
     async Task OnNewFolderClick()
     {
-        var name = await DialogService.OpenAsync<Dialogs.CreateFolderDialog>("New folder", options: new DialogOptions { Width = OxSizes.DialogSmall, CloseDialogOnOverlayClick = true });
-        if (name is not string folderName || string.IsNullOrWhiteSpace(folderName)) return;
-
-        var key = _currentPrefix + folderName.Trim('/') + "/";
+        var prefix = _currentPrefix;
+        var result = await DialogService.OpenAsync<Dialogs.CreateFolderDialog>("New folder",
+            new Dictionary<string, object?> { { nameof(Dialogs.CreateFolderDialog.Prefix), prefix } },
+            new DialogOptions { Width = OxSizes.DialogSmall, CloseDialogOnOverlayClick = true });
+        if (result is not string key || ObjeX.Core.Validation.ObjectKeyValidator.GetValidationError(key) is not null) return;
         try
         {
             using var gate = await KeyGate.EnterAsync(BucketName, [key]);
@@ -505,6 +506,15 @@
     {
         // Also on a missing bucket: the switcher can open an existing one later, and this component stays.
         if (!firstRender || Antiforgery.GetAntiforgeryToken()?.Value is not { } token) return;
+        _setup = SetUpScriptsAsync(token);
+        await _setup;
+    }
+
+    // DisposeAsync awaits this: a page left during the setup must neither leak the watchers nor pass a disposed reference.
+    Task? _setup;
+
+    async Task SetUpScriptsAsync(string token)
+    {
         _self = DotNetObjectReference.Create(this);
         try
         {
@@ -607,6 +617,8 @@
     {
         try
         {
+            if (_setup is not null)
+                await _setup;
             foreach (var watcher in new[] { _paste, _keys })
             {
                 if (watcher is null) continue;
@@ -738,13 +750,15 @@
             }
         }
 
-        if (allKeys.Count == 0) return;
+        if (allKeys.Count == 0 || _uploadModule is null || Antiforgery.GetAntiforgeryToken()?.Value is not { } token) return;
 
-        var query = string.Join("&", allKeys.Select(k => $"keys={Uri.EscapeDataString(k)}"));
-        var url = $"/api/objects/{BucketName}/download?{query}";
         try
         {
-            await JS.InvokeVoidAsync("ObjeX.triggerDownload", url, "selection.zip");
+            await _uploadModule.InvokeVoidAsync("postDownload", FileHelper.ZipUrl(BucketName), new Dictionary<string, string>
+            {
+                ["keys"] = string.Join('\n', allKeys),
+                [AntiforgeryOptions.Value.FormFieldName] = token,
+            });
         }
         catch (JSDisconnectedException) { return; }
         _selected.Clear();
@@ -829,15 +843,21 @@
 
     async Task CopyText(string text, string message)
     {
+        if (await CopyAsync(text))
+            NotificationService.Notify(NotificationSeverity.Success, message);
+    }
+
+    // False after a refusal (the user saw the error) or a gone circuit.
+    async Task<bool> CopyAsync(string text)
+    {
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-            NotificationService.Notify(NotificationSeverity.Success, message);
+            if (await JS.InvokeAsync<bool>("ObjeX.copy", text))
+                return true;
+            NotificationService.Notify(NotificationSeverity.Error, "Copy failed", "The browser refused the clipboard.");
         }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(NotificationSeverity.Error, "Copy failed", ex.Message);
-        }
+        catch (JSDisconnectedException) { }
+        return false;
     }
 
     async Task CopyPresignedLink(BlobObject obj)
@@ -882,11 +902,7 @@
             credential.AccessKeyId, credential.SecretAccessKey,
             expiresSeconds);
 
-        try
-        {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
-        }
-        catch (JSDisconnectedException) { return; }
+        if (!await CopyAsync(url)) return;
 
         NotificationService.Notify(NotificationSeverity.Success, "Link copied",
             $"Expires at {Tz.FormatSeconds(DateTime.UtcNow.AddSeconds(expiresSeconds))}");

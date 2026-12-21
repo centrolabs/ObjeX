@@ -14,14 +14,14 @@ src/
 │   ├── Middleware/      # SigV4AuthMiddleware, SecurityHeadersMiddleware
 │   ├── Auth/            # HangfireAuthorizationFilter
 │   ├── Jobs/            # JobDefinitions (the recurring jobs: id, name, default cron, setting), HangfireJobMonitor (IJobMonitor: recurring jobs, recent runs, run details, run now, retry, delete, results in words), HangfireJobScheduler (IJobScheduler: save, reset, apply), JobCron (Cronos check)
-│   ├── Options/         # ServerOptions (ports), ReverseProxyOptions, AuthOptions (lockout, RememberMeDays), DatabaseOptions, LogOptions (log file), SearchOptions (PostgreSQL search index on or off), StorageOptions (blob root, upload cap, min free disk), SeedOptions
+│   ├── Options/         # ServerOptions (ports), ReverseProxyOptions, AuthOptions (lockout, RememberMeDays), DatabaseOptions, LogOptions (log file), MetricsOptions (/metrics on or off, Bearer token), SearchOptions (PostgreSQL search index on or off), StorageOptions (blob root, upload cap, min free disk), SeedOptions
 │   ├── Startup/         # ServiceCollectionExtensions (AddObjeX* per concern), DatabaseInitializer (migrate, pragmas, roles, admin, seeding), BackgroundJobs (Hangfire wiring, recurring schedule, stale-job prune), SearchIndexBuilder (PostgreSQL search index after start, its state as ISearchIndex), NoSearchIndex (SQLite)
 │   ├── Components/      # App.razor (host document), _Imports.razor
 │   ├── wwwroot/         # tokens.css (design tokens, the only file with colour values), app.css (fonts, document base, Radzen grid/dialog/notification styles), favicons, fonts/, site.webmanifest
 │   ├── S3/              # S3Pipeline (the S3 port's request pipeline), SigV4Parser, SigV4Signer, S3Xml, S3Errors, S3Subresources (501 for unsupported ?acl, ?tagging, …), ObjectHeaders (stored x-amz-meta-* and system headers), Preconditions (conditional writes), ContinuationToken, CopySourceRange, LimitedStream (UploadPartCopy), S3RequestBody, AwsChunkedStream, ObjectDeletion, StorageQuota, ContentMd5
 │   └── Metrics/         # ObjeXMetrics, BucketMetricsSyncJob
 ├── ObjeX.Core/          # Domain — zero framework dependencies
-│   ├── Interfaces/      # IMetadataService, IObjectStorageService, IStorageQuotaService, IStorageSpaceService, IKeyGate, IJobMonitor, IJobScheduler, ISearchIndex, IHashService, IHasTimestamps
+│   ├── Interfaces/      # IMetadataService, IObjectStorageService, IStagedBlob, IStorageQuotaService, IStorageSpaceService, IKeyGate, IJobMonitor, IJobScheduler, ISearchIndex, IHashService, IHasTimestamps
 │   ├── Models/          # Bucket, BlobObject, S3Credential, User, AuditEntry, ListObjectsResult, MultipartUpload, MultipartUploadPart, SystemSettings, JobSchedule
 │   ├── Utilities/       # HashingStream (MD5 passthrough for ETag computation during upload), PresignedUrlGenerator, S3Conventions (region, addressing style), InlineMediaTypes (download/preview allowlist), ETags (multipart ETag detection)
 │   └── Validation/      # BucketNameValidator (GetValidationError)
@@ -56,7 +56,7 @@ Outside `src/`: `tests/s3-conformance/` (harness that runs ceph/s3-tests against
 
 ## Architecture Rules
 
-- **ObjeX.Core** has zero framework/NuGet dependencies — only BCL. Keep it that way.
+- **ObjeX.Core** depends on the BCL plus `Microsoft.AspNetCore.Identity.EntityFrameworkCore`, only because `User` extends `IdentityUser`. Add no other package.
 - **ObjeX.Infrastructure** implements Core interfaces. Never reference Api or Web. Internals are visible to `ObjeX.Tests` (`InternalsVisibleTo`).
 - **ObjeX.Api** wires everything together. `Program.cs` only composes: typed options → `Startup/ServiceCollectionExtensions` (`AddObjeXDatabase/Storage/Identity/Blazor`, `AddObjeXBackgroundJobs`, `AddS3Api`) → `DatabaseInitializer` → pipeline. No business logic here.
 - **ObjeX.Web** references both `ObjeX.Core` and `ObjeX.Infrastructure` (for `ObjeXDbContext` injection in Blazor components).
@@ -99,7 +99,7 @@ S3 pipeline (ObjeX.Api/S3/S3Pipeline.cs — own ApplicationBuilder, own routing,
 UI pipeline (everything else)
   UseExceptionHandler      ← JSON 500 (Development: developer exception page)
   UseWhen(/styleguide)     ← outside Development only: plain 404, ahead of the status code pages
-  UseWhen(!api, !metrics)  ← UseStatusCodePagesWithRedirects("/not-found") — only browser paths, never /api or /metrics
+  UseWhen(!api, !metrics)  ← UseStatusCodePagesWithRedirects("/not-found") — only browser paths, never /api, /metrics, /_framework or /_content
   UseResponseCompression   ← zstd, Brotli, gzip (zstd is on by default since ASP.NET Core 11)
   UseStaticFiles
   UseRouting               ← explicit, so routing runs after the port split (WebApplication would otherwise insert it first)
@@ -247,8 +247,8 @@ services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<FileSys
 | Job class | Location | Schedule | Return type | What it does |
 |---|---|---|---|---|
 | `CleanupOrphanedBlobsJob` | `Infrastructure/Jobs/` | Default weekly Sun 03:00 UTC | `Task<CleanupResult>` | Derives the expected path of every object from bucket + key (never from the stored `StoragePath`, which goes stale when the data directory moves), scans `*.blob` files on disk, deletes any not in that set unless modified within the grace (`SystemSettings.OrphanGraceMinutes`, default 60, 15 to 10 080; an upload's blob exists before its row). Fails without deleting anything when 10 or more orphans are over half the blob files: the database does not match the volume |
-| `VerifyBlobIntegrityJob` | `Infrastructure/Jobs/` | Default weekly Sun 04:00 UTC | `Task<IntegrityResult>` | Reads every blob file, recomputes MD5, compares against stored ETag — logs errors for corrupted or missing blobs. Multipart objects (`ETags.IsMultipart`, ETag carries `-N`) count as `Skipped` and are never hashed, because their ETag is the MD5 of the part MD5s; a missing blob is still reported for them |
-| `CleanupAbandonedMultipartJob` | `Infrastructure/Jobs/` | Default weekly Sun 05:00 UTC | `Task<AbandonedMultipartResult>` | Deletes multipart uploads older than `SystemSettings.AbandonedMultipartDays` (default 7, 1 to 365; DB rows + part files on disk), also removes orphaned `_multipart` directories |
+| `VerifyBlobIntegrityJob` | `Infrastructure/Jobs/` | Default weekly Sun 04:00 UTC | `Task<IntegrityResult>` | Reads every blob file, recomputes MD5, compares against stored ETag — logs errors for corrupted or missing blobs; an object overwritten or deleted since the run listed it is not reported (its row is read again). Multipart objects (`ETags.IsMultipart`, ETag carries `-N`) count as `Skipped` and are never hashed, because their ETag is the MD5 of the part MD5s; a missing blob is still reported for them |
+| `CleanupAbandonedMultipartJob` | `Infrastructure/Jobs/` | Default weekly Sun 05:00 UTC | `Task<AbandonedMultipartResult>` | Deletes multipart uploads older than `SystemSettings.AbandonedMultipartDays` (default 7, 1 to 365; DB rows + part files on disk), also removes orphaned `_multipart` directories older than an hour (an upload initiated during the run already has one) |
 | `RecountBucketStatsJob` | `Infrastructure/Jobs/` | Default weekly Sun 06:00 UTC | `Task<RecountResult>` | Compares ObjectCount and TotalSize of every bucket with its objects in one query and recounts only the buckets that drifted, through `UpdateBucketStatsAsync`; logs a warning per corrected bucket |
 
 `CleanupResult` (record, defined in same file): `FilesChecked`, `FilesDeleted`, `DurationSeconds`, `Timestamp`.
@@ -289,7 +289,8 @@ public interface IMetadataService
     Task<Bucket> CreateBucketAsync(Bucket bucket, string? auditUserId = null, CancellationToken ctk = default);
     Task<Bucket?> GetBucketAsync(string bucketName, string? ownerFilter = null, CancellationToken ctk = default);
     Task<IEnumerable<Bucket>> ListBucketsAsync(string? ownerFilter = null, CancellationToken ctk = default);
-    Task DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, CancellationToken ctk = default);
+    Task<bool> DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, bool onlyIfEmpty = false, CancellationToken ctk = default);
+    // onlyIfEmpty (S3 DeleteBucket): false when an object exists, checked inside the delete's transaction
     // ownerFilter: null = no filter (Admin/Manager), userId = restrict to owner (User role)
     // isPrivileged: true = skip ownership check on delete (Admin/Manager bypass)
     // auditUserId: when non-null, writes an AuditEntry in the same transaction as the mutation
@@ -355,7 +356,7 @@ public record StorageSpaceStatus(long FreeBytes, long TotalBytes, long MinimumFr
 public interface IStorageSpaceService
 {
     // DriveInfo of the blob root plus Storage:MinimumFreeDiskBytes. Every upload path (PUT object, CopyObject, UploadPart, Complete,
-    // POST Object, PUT /api/upload) answers 507 when IsBelowMinimum; nothing else reads the drive. Singleton from AddObjeXStorage.
+    // POST Object, PUT /api/upload) answers 507 unless Fits(size), the known upload size leaving more than the minimum free; nothing else reads the drive. Singleton from AddObjeXStorage.
     StorageSpaceStatus Get();
 }
 
@@ -377,7 +378,7 @@ public interface IHashService
 // AuditEntry: Id (long autoincrement), UserId (required), Action (required), BucketName?, Key?, Details?, Timestamp (DateTime.UtcNow default)
 // SystemSettings: Id (always 1), PresignedUrlDefaultExpirySeconds, PresignedUrlMaxExpirySeconds, DefaultStorageQuotaBytes?, OrphanGraceMinutes?, AbandonedMultipartDays? (null = default)
 // JobSchedule: JobId (PK, recurring job id), Cron (five fields), TimeZone (the zone the cron is read in), Enabled, CreatedAt, UpdatedAt — no row = default schedule
-// User: extends IdentityUser — adds StorageUsedBytes, StorageQuotaBytes (nullable, per-user override), IsDeactivated, MustChangePassword, TemporaryPasswordExpiresAt, CreatedAt, UpdatedAt
+// User: extends IdentityUser — adds StorageQuotaBytes (nullable, per-user override), IsDeactivated, MustChangePassword, TemporaryPasswordExpiresAt, CreatedAt, UpdatedAt
 // All implement IHasTimestamps (User via explicit properties; AuditEntry does not — immutable append-only)
 ```
 
@@ -450,7 +451,7 @@ Example:
 
 **Data access from Blazor:** Components inject Core interfaces (`IMetadataService`) or `IDbContextFactory<ObjeXDbContext>` — no HttpClient, no API calls. File downloads and uploads are the two exceptions, see below. Pages take the factory, never the scoped `ObjeXDbContext`, because a scoped context would live as long as the SignalR circuit. Each operation opens its own `await using var db = await DbFactory.CreateDbContextAsync()`; an entity read in one operation is detached by the next, so re-query it (or let `Remove`/`Update` attach it) before saving on a new context.
 
-`AddObjeXDatabase` registers `AddDbContextFactory<ObjeXDbContext>`, which also registers `ObjeXDbContext` as scoped — that scoped context still serves Identity, `SigV4AuthMiddleware` and the endpoints. Mutations of `User` on the Users page therefore go through `UserManager` (Identity's scoped context), reads through the factory; mixing them would let a stale tracked `User` overwrite fresh columns, since `UserStore.UpdateAsync` marks every property modified. `EfCoreMetadataService` opens its own short context per call through the factory: a context shared for a whole circuit would track every object it wrote, and a later overwrite or delete would work on stale values or throw (`MetadataScopeTests`). Work that runs beside the circuit — the Dashboard timer, the layout's account check — takes its own scope or factory context too.
+`AddObjeXDatabase` registers `AddDbContextFactory<ObjeXDbContext>`, which also registers `ObjeXDbContext` as scoped — that scoped context still serves Identity, `SigV4AuthMiddleware` and the endpoints. Mutations of `User` on the Users page therefore go through `UserManager` (Identity's scoped context), reads through the factory; mixing them would let a stale tracked `User` overwrite fresh columns, since `UserStore.UpdateAsync` marks every property modified. Identity's context lives as long as the circuit, so the page loads a user with `FindFreshAsync` (`Helpers/FreshUser`, reloads the tracked entity) and reports every failed `IdentityResult`. `EfCoreMetadataService` opens its own short context per call through the factory: a context shared for a whole circuit would track every object it wrote, and a later overwrite or delete would work on stale values or throw (`MetadataScopeTests`). Work that runs beside the circuit — the Dashboard timer, the layout's account check — takes its own scope or factory context too.
 
 ```
 Browser → SignalR → Blazor Server (ObjeX.Api process)
@@ -536,7 +537,9 @@ Keyboard handling: text-input dialogs (`CreateBucketDialog`, `CreateS3Credential
 ```
 # Internal endpoints — port 9001 (used by Blazor UI, cookie auth)
 GET    /api/objects/{bucket}/{*key}          → download object (browser file download); x-objex-verify-integrity re-hashes, multipart objects skip the check
-GET    /api/objects/{bucket}/download        → ZIP download; accepts ?prefix= to scope to a virtual folder; entry names drop empty, `.` and `..` segments, `\` splits like `/` (no zip slip)
+GET    /api/objects/{bucket}?key=            → the same for a key with a "." or ".." segment, which browsers would resolve in the path (FileHelper.ObjectUrl); PUT /api/upload/{bucket}?key= likewise
+GET    /api/zip/{bucket}?prefix=             → ZIP of a folder or the bucket; entry names drop empty, `.` and `..` segments, `\` splits like `/` (no zip slip)
+POST   /api/zip/{bucket}                     → ZIP of a selection: form field keys (newline-separated) plus the antiforgery token (Objects.razor.js postDownload); a URL would outgrow ~150 keys
 PUT    /api/upload/{bucket}/{*key}           → browser upload: raw body, Content-Type from the header (else application/octet-stream), 200 {key, size, etag}; errors {error}:
                                                400 antiforgery token missing or invalid (header first, IAntiforgery.IsRequestValidAsync), 400 key refused by ObjectKeyValidator,
                                                404 bucket unknown or not the caller's (Admin and Manager: all), 507 free disk below the minimum, 411 without Content-Length,
@@ -564,7 +567,7 @@ GET    /styleguide        → Ui library styleguide (Development only, 404 other
 GET    /                        → list all buckets (S3 ListAllMyBuckets XML); prefix, max-buckets (1–10000), continuation-token
 HEAD   /{bucket}                → bucket exists check (200/404)
 GET    /{bucket}?location       → GetBucketLocation (S3Conventions.Region, us-east-1)
-GET    /{bucket}?uploads        → ListMultipartUploads XML
+GET    /{bucket}?uploads        → ListMultipartUploads XML (UploadListing): prefix, delimiter, key-marker, upload-id-marker, max-uploads (cap 1000), key then initiation order
 GET    /{bucket}                → ListObjects (marker, NextMarker only with a delimiter) or ?list-type=2 ListObjectsV2 (continuation-token = base64url of the last key or prefix, start-after, fetch-owner);
                                   max-keys default and cap 1000, negative or non-numeric → 400; encoding-type=url encodes per path segment, but V1 leaves the top-level Prefix raw because botocore does not decode it there
 GET    /{bucket}?versions       → ListObjectVersions with key-marker paging; each object is its own "null" version (buckets are never versioned)
@@ -603,7 +606,7 @@ POST   /                        → S3 POST Object (bucketEndpoint mode); bucket
 # - Every S3 response carries x-amz-request-id (HttpContext.TraceIdentifier); error documents repeat it as <RequestId>
 # - ObjectHeaders (ObjeX.Api/S3/) — x-amz-meta-* plus Cache-Control, Content-Disposition, Content-Encoding (without aws-chunked), Content-Language and Expires,
 #   stored together as JSON in BlobObject.CustomMetadata (and MultipartUpload.CustomMetadata from the initiate request); the UI's CustomMetadata.Parse shows only x-amz-meta-*
-# - Preconditions (ObjeX.Api/S3/) — If-Match / If-None-Match on PUT and CompleteMultipartUpload (If-Match on a missing key → 404), x-amz-copy-source-if-* on CopyObject and UploadPartCopy; check-then-write, not atomic
+# - Preconditions (ObjeX.Api/S3/) — If-Match / If-None-Match on PUT and CompleteMultipartUpload (If-Match on a missing key → 404), x-amz-copy-source-if-* on CopyObject and UploadPartCopy. PUT and Complete check before the body and again behind IKeyGate right before the commit, so of parallel If-None-Match: * writers exactly one wins; the copy-source conditions are check-then-write
 # - A retried CompleteMultipartUpload succeeds when the object under the key has the ETag the listed parts produce
 # - Kestrel writes response headers as Latin-1 (Program.cs), so non-ASCII x-amz-meta-* values round-trip for SDKs instead of failing the response
 # - SigV4Signer canonicalizes the path from IHttpRequestFeature.RawTarget (decoded once per segment) and percent-encodes per code point (Rune), so keys outside the BMP (emoji) sign; tests pass the raw target via the X-ObjeX-Test-Raw-Target header because TestServer leaves it empty
@@ -613,7 +616,7 @@ POST   /                        → S3 POST Object (bucketEndpoint mode); bucket
 # - Final ETag: MD5(binary concat of part MD5 bytes) + "-" + partCount (S3 multipart format)
 # - CleanupAbandonedMultipartJob — weekly by default, deletes uploads older than SystemSettings.AbandonedMultipartDays (default 7)
 # - UI single-file downloads use /api/objects/{bucket}/{*key}?download=true on port 9001 (cookie auth)
-# - ZIP downloads use /api/objects/{bucket}/download?prefix= on port 9001
+# - ZIP downloads use /api/zip/{bucket}?prefix= (folders) and POST /api/zip/{bucket} (selections) on port 9001
 # - Presigned URL generation: GET /api/presign/{bucket}/{*key}?expires=N (port 9001, cookie auth)
 #   → PresignedUrlGenerator (ObjeX.Core/Utilities/) — pure BCL, no ASP.NET dependency
 #   → Expiry defaults/max: stored in SystemSettings DB row (Id=1); configurable via Settings UI — NOT via appsettings/env vars
@@ -636,12 +639,15 @@ POST   /                        → S3 POST Object (bucketEndpoint mode); bucket
 | `Hangfire.Storage.SQLite` | Hangfire job store (reuses `objex.db`) |
 | `Cronos` | Cron check and next-run preview for job schedules |
 | `Radzen.Blazor` | UI component library |
+| `Npgsql.EntityFrameworkCore.PostgreSQL`, `Hangfire.PostgreSql` | PostgreSQL persistence and job store |
+| `prometheus-net.AspNetCore` | `/metrics` |
+| `xunit.v3` | Tests on Microsoft.Testing.Platform |
 
 ---
 
 ## CI/CD
 
-**`ci.yml`** — build + test gate, GitHub-hosted runner (`ubuntu-latest`). Triggers on push to `main` and all PRs. Runs twice, once per database (matrix `sqlite`, `postgresql`); the PostgreSQL leg sets `OBJEX_TEST_POSTGRES`, which makes `ObjeXFactory` create one PostgreSQL database per factory instead of a SQLite file. Locally: start any PostgreSQL and set `OBJEX_TEST_POSTGRES="Host=localhost;Port=5432;Username=…;Password=…"` (no `Database=`). Steps: checkout → setup .NET (from `global.json`) → restore → build Release → run xUnit test suite. A third job, `image`, builds the Docker image for amd64 without pushing it, starts it and checks `/health/ready`, `/login`, the S3 error document on port 9000 and tzdata; the release builds the image only on a tag.
+**`ci.yml`** — build + test gate, GitHub-hosted runner (`ubuntu-latest`). Triggers on push to `main` and all PRs, except changes to `docs/**` and `*.md` only. Runs twice, once per database (matrix `sqlite`, `postgresql`); the PostgreSQL leg sets `OBJEX_TEST_POSTGRES`, which makes `ObjeXFactory` create one PostgreSQL database per factory instead of a SQLite file. Locally: start any PostgreSQL and set `OBJEX_TEST_POSTGRES="Host=localhost;Port=5432;Username=…;Password=…"` (no `Database=`). Steps: checkout → setup .NET (from `global.json`) → restore → build Release → run xUnit test suite. A third job, `image`, builds the Docker image for amd64 without pushing it, starts it and checks `/health/ready`, `/login`, the S3 error document on port 9000 and tzdata; the release builds the image only on a tag.
 
 **S3 conformance** — `tests/s3-conformance/run.sh` runs ceph/s3-tests (pinned commit) against this checkout: it builds, starts its own ObjeX on ports 19000/19001 with throwaway data and a random seeded credential, runs `test_s3.py` without the markers in `excluded-markers.txt` and prints the in-scope pass rate (`summarize.py`; 83% on 2026-09-30). Manual for now; `MIN_PASS_RATE` makes it a CI gate later. Run it after changing S3 endpoints.
 

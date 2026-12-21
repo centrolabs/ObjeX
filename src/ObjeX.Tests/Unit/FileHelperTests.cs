@@ -14,6 +14,22 @@ public class FileHelperTests
     public void ObjectUrl_EncodesEachSegmentAndKeepsSlashes(string key, string expected)
         => Assert.Equal(expected, FileHelper.ObjectUrl("b", key));
 
+    // Browsers resolve "." and ".." segments (also as %2e) before sending, so such keys travel in the query.
+    [Theory]
+    [InlineData("a/../x.txt", "/api/objects/b?key=a%2F..%2Fx.txt")]
+    [InlineData("./x.txt", "/api/objects/b?key=.%2Fx.txt")]
+    [InlineData("a..b/x.txt", "/api/objects/b/a..b/x.txt")]
+    public void ObjectUrl_DotSegments_GoInTheQuery(string key, string expected)
+        => Assert.Equal(expected, FileHelper.ObjectUrl("b", key));
+
+    [Fact]
+    public void ObjectUrl_DotSegments_Download_AppendsToTheQuery()
+        => Assert.Equal("/api/objects/b?key=..&download=true", FileHelper.ObjectUrl("b", "..", download: true));
+
+    [Fact]
+    public void UploadUrl_DotSegments_GoInTheQuery()
+        => Assert.Equal("/api/upload/b?key=x%2F.%2Fy", FileHelper.UploadUrl("b", "x/./y"));
+
     [Fact]
     public void ObjectUrl_Download_AppendsQuery()
         => Assert.Equal("/api/objects/b/report%23final.pdf?download=true", FileHelper.ObjectUrl("b", "report#final.pdf", download: true));
@@ -37,5 +53,18 @@ public class FileHelperTests
 
     [Fact]
     public void FolderZipUrl_EncodesPrefix()
-        => Assert.Equal("/api/objects/b/download?prefix=q%26a%2F", FileHelper.FolderZipUrl("b", "q&a/"));
+        => Assert.Equal("/api/zip/b?prefix=q%26a%2F", FileHelper.FolderZipUrl("b", "q&a/"));
+
+    [Theory]
+    [InlineData("a/", "photos", "a/photos/", null)]
+    [InlineData("", "bad\u0001name", null, "control")]
+    [InlineData("", "", null, "empty")]
+    [InlineData("", "x/y", null, "slash")]
+    public void FolderKey_IsValidatedLikeEveryKey(string prefix, string name, string? key, string? errorPart)
+    {
+        var (built, error) = FileHelper.FolderKey(prefix, name);
+        Assert.Equal(key, built);
+        if (errorPart is null) Assert.Null(error);
+        else Assert.Contains(errorPart, error!, StringComparison.OrdinalIgnoreCase);
+    }
 }

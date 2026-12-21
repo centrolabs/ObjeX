@@ -1,3 +1,5 @@
+using ObjeX.Core.Validation;
+
 namespace ObjeX.Web.Helpers;
 
 public static class FileHelper
@@ -12,12 +14,17 @@ public static class FileHelper
 
     public static string ObjectUrl(string bucket, string key, bool download = false)
     {
-        var url = $"/api/objects/{Uri.EscapeDataString(bucket)}/{KeyPath(key)}";
-        return download ? url + "?download=true" : url;
+        var url = KeyUrl("/api/objects", bucket, key);
+        return download ? url + (url.Contains('?') ? "&" : "?") + "download=true" : url;
     }
 
-    public static string UploadUrl(string bucket, string key) =>
-        $"/api/upload/{Uri.EscapeDataString(bucket)}/{KeyPath(key)}";
+    public static string UploadUrl(string bucket, string key) => KeyUrl("/api/upload", bucket, key);
+
+    // Browsers resolve "." and ".." segments, also as %2e, before sending; such a key goes in the query instead.
+    static string KeyUrl(string root, string bucket, string key) =>
+        key.Split('/').Any(s => s is "." or "..")
+            ? $"{root}/{Uri.EscapeDataString(bucket)}?key={Uri.EscapeDataString(key)}"
+            : $"{root}/{Uri.EscapeDataString(bucket)}/{KeyPath(key)}";
 
     /// <summary>Keys may contain URL syntax (#, ?, %, &amp;); each segment is encoded, slashes stay so the URL reads like the key.</summary>
     static string KeyPath(string key) => string.Join("/", key.Split('/').Select(Uri.EscapeDataString));
@@ -44,5 +51,17 @@ public static class FileHelper
     }
 
     public static string FolderZipUrl(string bucket, string prefix) =>
-        $"/api/objects/{Uri.EscapeDataString(bucket)}/download?prefix={Uri.EscapeDataString(prefix)}";
+        $"{ZipUrl(bucket)}?prefix={Uri.EscapeDataString(prefix)}";
+
+    public static string ZipUrl(string bucket) => $"/api/zip/{Uri.EscapeDataString(bucket)}";
+
+    /// <summary>The placeholder key of a new folder under prefix, or why the name cannot be one.</summary>
+    public static (string? Key, string? Error) FolderKey(string prefix, string name)
+    {
+        name = name.Trim().Trim('/');
+        if (name.Length == 0) return (null, "Folder name cannot be empty.");
+        if (name.Contains('/')) return (null, "Use the UI to nest folders — no slashes allowed here.");
+        var key = $"{prefix}{name}/";
+        return ObjectKeyValidator.GetValidationError(key) is { } error ? (null, error) : (key, null);
+    }
 }

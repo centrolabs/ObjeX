@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 using ObjeX.Core.Models;
@@ -338,6 +339,93 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/{bucket}/new", "x", r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"))).StatusCode);
     }
+
+    [Fact]
+    public async Task ParallelPutsIfNoneMatchStar_OnlyOneWins()
+    {
+        var bucket = await NewBucketAsync();
+        var body = new string('x', 4 * 1024 * 1024);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ =>
+            SendAsync(HttpMethod.Put, $"/{bucket}/lock", body, r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"))));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task CompleteMultipart_NonNumericPartNumber_IsMalformedXml()
+    {
+        var bucket = await NewBucketAsync();
+        var (uploadId, _) = await UploadOnePartAsync(bucket, "mp");
+
+        var response = await SendAsync(HttpMethod.Post, $"/{bucket}/mp?uploadId={uploadId}", "<CompleteMultipartUpload><Part><PartNumber>x</PartNumber><ETag>e</ETag></Part></CompleteMultipartUpload>");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("MalformedXML", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CompleteMultipart_PartsGoneByAbort_IsNoSuchUpload()
+    {
+        var bucket = await NewBucketAsync();
+        var (uploadId, completeXml) = await UploadOnePartAsync(bucket, "mp");
+        Directory.Delete(Path.Combine(factory.BlobBasePath, "_multipart", uploadId), recursive: true);
+
+        var response = await SendAsync(HttpMethod.Post, $"/{bucket}/mp?uploadId={uploadId}", completeXml);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("NoSuchUpload", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Get_BlobMissingOnDisk_IsNoSuchKey()
+    {
+        var bucket = await NewBucketAsync();
+        await PutAsync(bucket, "gone", "x");
+        using (var scope = factory.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<ObjeX.Core.Interfaces.IObjectStorageService>().DeleteAsync(bucket, "gone", TestContext.Current.CancellationToken);
+
+        var response = await SendAsync(HttpMethod.Get, $"/{bucket}/gone");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("NoSuchKey", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Put_LargerThanTheSpaceAboveTheMinimum_Is507()
+    {
+        const long mb = 1024 * 1024;
+        using var tight = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.AddSingleton<ObjeX.Core.Interfaces.IStorageSpaceService>(new FixedSpace(new(100 * mb, 1000 * mb, 90 * mb)))));
+        var bucket = await NewBucketAsync();
+        var body = new byte[16 * mb];
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/huge") { Content = new ByteArrayContent(body) };
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey, body);
+
+        Assert.Equal((HttpStatusCode)507, (await ObjeXFactory.CreateS3Client(tight).SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private sealed class FixedSpace(ObjeX.Core.Interfaces.StorageSpaceStatus status) : ObjeX.Core.Interfaces.IStorageSpaceService
+    {
+        public ObjeX.Core.Interfaces.StorageSpaceStatus Get() => status;
+    }
+
+    [Fact]
+    public async Task GetAndHead_LastModified_IsTheUtcTimeOfTheRow()
+    {
+        var bucket = await NewBucketAsync();
+        await PutAsync(bucket, "clock", "x");
+        using var scope = factory.CreateScope();
+        var updated = (await scope.ServiceProvider.GetRequiredService<ObjeX.Core.Interfaces.IMetadataService>().GetObjectAsync(bucket, "clock", TestContext.Current.CancellationToken))!.UpdatedAt;
+        var expected = new DateTimeOffset(DateTime.SpecifyKind(updated, DateTimeKind.Utc).AddTicks(-(updated.Ticks % TimeSpan.TicksPerSecond)));
+
+        Assert.Equal(expected, (await SendAsync(HttpMethod.Get, $"/{bucket}/clock")).Content.Headers.LastModified);
+        Assert.Equal(expected, (await SendAsync(HttpMethod.Head, $"/{bucket}/clock")).Content.Headers.LastModified);
+    }
+
+    [Fact]
+    public void PostObjectForms_AreLimitedByMaxUploadBytesOnly() =>
+        Assert.Equal(long.MaxValue, factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Features.FormOptions>>().Value.MultipartBodyLengthLimit);
 
     [Fact]
     public async Task PutIfMatch_WritesOnlyOverTheMatchingETag()

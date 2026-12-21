@@ -205,3 +205,21 @@ export function watchKeys(page) {
     document.addEventListener("keydown", onKey, true);
     return { stop: () => document.removeEventListener("keydown", onKey, true) };
 }
+
+// A form post the browser answers with a download; the page stays.
+export function postDownload(url, fields) {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = url;
+    form.hidden = true;
+    for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
+}

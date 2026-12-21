@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -100,8 +99,6 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
                         o.MigrationsAssembly("ObjeX.Migrations.PostgreSql");
                     });
                 options.UseSnakeCaseNamingConvention();
-                options.ConfigureWarnings(w =>
-                    w.Ignore(RelationalEventId.PendingModelChangesWarning));
             });
         });
     }
@@ -126,6 +123,9 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        // Idle connections would stay open for minutes and push the suite past PostgreSQL's 100 connections.
+        if (disposing && _postgres is not null)
+            Npgsql.NpgsqlConnection.ClearPool(new Npgsql.NpgsqlConnection(_postgres));
         if (disposing && _ownsData && Directory.Exists(_tempDir))
         {
             try { Directory.Delete(_tempDir, recursive: true); }

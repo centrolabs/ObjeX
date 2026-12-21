@@ -183,4 +183,7 @@ h1:focus { outline: none; }
     box-shadow: var(--ox-shadow-pop);
 }
 
+/* Off-screen textarea for ObjeX.copy where navigator.clipboard is missing (plain HTTP). */
+.ox-copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
+
 #blazor-error-ui .dismiss { position: absolute; right: var(--ox-space-6); cursor: pointer; }

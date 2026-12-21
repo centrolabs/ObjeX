@@ -1,4 +1,7 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using ObjeX.Core.Interfaces;
+using ObjeX.Core.Models;
 
 namespace ObjeX.Tests.Integration;
 
@@ -108,5 +111,19 @@ public class S3BucketCrudTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var delBucket = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}");
         S3RequestSigner.SignRequest(delBucket, factory.AccessKeyId, factory.SecretAccessKey);
         await _client.SendAsync(delBucket, TestContext.Current.CancellationToken);
+    }
+
+    // The S3 delete checks emptiness inside the delete's own transaction, so a PUT that landed first is never dropped.
+    [Fact]
+    public async Task DeleteBucket_OnlyIfEmpty_KeepsABucketWithAnObject()
+    {
+        using var scope = factory.CreateScope();
+        var metadata = scope.ServiceProvider.GetRequiredService<IMetadataService>();
+        var owner = (await metadata.GetBucketAsync("test-bucket", ctk: TestContext.Current.CancellationToken))!.OwnerId;
+        await metadata.CreateBucketAsync(new Bucket { Name = "delete-race", OwnerId = owner }, ctk: TestContext.Current.CancellationToken);
+        await metadata.SaveObjectAsync(new BlobObject { BucketName = "delete-race", Key = "landed.txt", ETag = "e", Size = 1 }, ctk: TestContext.Current.CancellationToken);
+
+        Assert.False(await metadata.DeleteBucketAsync("delete-race", owner, false, onlyIfEmpty: true, ctk: TestContext.Current.CancellationToken));
+        Assert.True(await metadata.ExistsObjectAsync("delete-race", "landed.txt", TestContext.Current.CancellationToken));
     }
 }

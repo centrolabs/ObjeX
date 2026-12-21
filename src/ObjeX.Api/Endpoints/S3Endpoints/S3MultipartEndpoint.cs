@@ -111,15 +111,16 @@ public static class S3MultipartEndpoint
         try { doc = await XDocument.LoadAsync(request.Body, LoadOptions.None, request.HttpContext.RequestAborted); }
         catch { return S3Xml.Error(S3Errors.MalformedXML, "The XML you provided was not well-formed."); }
 
-        var requestedParts = doc.Descendants()
+        var parts = doc.Descendants()
             .Where(e => e.Name.LocalName == "Part")
             .Select(p => (
-                PartNumber: (int?)p.Elements().FirstOrDefault(e => e.Name.LocalName == "PartNumber"),
+                Number: p.Elements().FirstOrDefault(e => e.Name.LocalName == "PartNumber")?.Value,
                 ETag: p.Elements().FirstOrDefault(e => e.Name.LocalName == "ETag")?.Value.Trim('"')))
-            .Where(p => p.PartNumber.HasValue && p.ETag is not null)
-            .Select(p => (PartNumber: p.PartNumber!.Value, ETag: p.ETag!))
-            .OrderBy(p => p.PartNumber)
+            .Where(p => p.Number is not null && p.ETag is not null)
             .ToList();
+        if (parts.Any(p => !int.TryParse(p.Number, out _)))
+            return S3Xml.Error(S3Errors.MalformedXML, "The XML you provided was not well-formed.");
+        var requestedParts = parts.Select(p => (PartNumber: int.Parse(p.Number!), ETag: p.ETag!)).OrderBy(p => p.PartNumber).ToList();
 
         var upload = await db.MultipartUploads
             .Include(u => u.Parts)
@@ -137,7 +138,7 @@ public static class S3MultipartEndpoint
         if (requestedParts.Count == 0)
             return S3Xml.Error(S3Errors.MalformedXML, "You must specify at least one part.");
 
-        if (Preconditions.HasWriteConditions(request) && Preconditions.CheckWrite(request, await metadata.GetObjectAsync(bucket, key)) is { } conditionFailed)
+        if (await Preconditions.CheckWriteAsync(request, metadata, bucket, key) is { } conditionFailed)
             return conditionFailed;
 
         // Validate order (must be strictly ascending)
@@ -164,26 +165,34 @@ public static class S3MultipartEndpoint
             orderedPaths.Add(storedPart.StoragePath);
         }
 
-        // Check disk space
-        if (space.Get().IsBelowMinimum)
-            return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
-
         var totalSize = upload.Parts
             .Where(p => requestedParts.Any(r => r.PartNumber == p.PartNumber))
             .Sum(p => p.Size);
+
+        if (!space.Get().Fits(totalSize))
+            return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
         var quotaError = await StorageQuota.CheckAsync(ctx, bucket, key, totalSize);
         if (quotaError is not null) return quotaError;
 
         // Assemble parts into a staged blob; it only replaces the object behind the owner's quota gate.
-        await using var assembled = await fs.StageAssembledPartsAsync(bucket, key, orderedPaths, request.HttpContext.RequestAborted);
+        IStagedBlob assembledBlob;
+        try { assembledBlob = await fs.StageAssembledPartsAsync(bucket, key, orderedPaths, request.HttpContext.RequestAborted); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return S3Xml.Error(S3Errors.NoSuchUpload, "The specified upload does not exist.", 404); // aborted meanwhile
+        }
+        await using var assembled = assembledBlob;
 
         // Compute final ETag: MD5(concat of part MD5 bytes) + "-" + partCount  (S3 multipart format)
         var finalEtag = ComputeMultipartETag(requestedParts.Select(r =>
             upload.Parts.First(p => p.PartNumber == r.PartNumber).ETag).ToList());
 
+        IResult? lostRace = null;
         var postQuotaError = await StorageQuota.WriteAsync(ctx, bucket, key, totalSize, async () =>
         {
+            if ((lostRace = await Preconditions.CheckWriteAsync(request, metadata, bucket, key)) is not null)
+                return;
             var storagePath = await assembled.CommitAsync(request.HttpContext.RequestAborted);
             await metadata.SaveObjectAsync(new BlobObject
             {
@@ -196,13 +205,14 @@ public static class S3MultipartEndpoint
                 CustomMetadata = upload.CustomMetadata
             }, GetCallerId(ctx));
         });
-        if (postQuotaError is not null)
-            return postQuotaError;
+        if ((postQuotaError ?? lostRace) is { } refused)
+            return refused;
 
-        // Cleanup
+        // Cleanup; an Abort in between already removed the row, and the object stands either way.
         await fs.DeletePartsAsync(uploadId);
         db.MultipartUploads.Remove(upload);
-        await db.SaveChangesAsync();
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException) { }
 
         return S3Xml.CompleteMultipartUpload(bucket, key, $"{s3.PublicUrl}/{bucket}/{key}", finalEtag);
     }

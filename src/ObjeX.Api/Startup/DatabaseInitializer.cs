@@ -122,7 +122,7 @@ public static class DatabaseInitializer
 
         if (seed.S3Credential.IsSet && !await db.S3Credentials.AnyAsync(c => c.AccessKeyId == seed.S3Credential.AccessKeyId))
         {
-            var name = seed.S3Credential.Name ?? "seed-credential";
+            var name = string.IsNullOrWhiteSpace(seed.S3Credential.Name) ? "seed-credential" : seed.S3Credential.Name;
             db.S3Credentials.Add(new S3Credential
             {
                 Name = name,

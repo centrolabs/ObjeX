@@ -98,7 +98,7 @@
     void Validate()
     {
         if (_value < 1)           { _error = "Duration must be at least 1."; return; }
-        if (TotalSeconds > MaxSeconds) { _error = $"Maximum is {MaxSeconds / 86400} days."; return; }
+        if (TotalSeconds > MaxSeconds) { _error = $"Maximum is {PresignLimits.Duration(MaxSeconds)}."; return; }
         _error = null;
     }
 

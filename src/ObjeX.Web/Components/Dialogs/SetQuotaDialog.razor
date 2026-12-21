@@ -4,7 +4,7 @@
     <OxText>Set storage quota for <strong>@Username</strong></OxText>
     <OxStack Row="true" Gap="4" Align="OxAlign.Center">
         <OxBox Width="OxWidth.Sm">
-            <RadzenNumeric @bind-Value="_gb" Min="0" />
+            <RadzenNumeric TValue="decimal" @bind-Value="_gb" Min="0" Step="0.5" Format="0.##" />
         </OxBox>
         <OxText>GB</OxText>
     </OxStack>
@@ -16,10 +16,10 @@
 </OxStack>
 
 @code {
-    int _gb;
+    decimal _gb;
 
     [Parameter] public string Username { get; set; } = string.Empty;
-    [Parameter] public int CurrentGb { get; set; }
+    [Parameter] public decimal CurrentGb { get; set; }
     /// <summary>Admins and Managers have no default quota, so zero means unlimited for them.</summary>
     [Parameter] public bool Unlimited { get; set; }
 
