@@ -70,7 +70,6 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     [Theory]
     [InlineData("acl")]
     [InlineData("attributes")]
-    [InlineData("tagging")]
     public async Task GetObjectSubresource_Returns501(string subresource)
     {
         var bucket = await NewBucketAsync();
@@ -80,6 +79,19 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
         Assert.Contains("<Code>NotImplemented</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task GetObjectTagging_ReturnsAnEmptyTagSet()
+    {
+        var bucket = await NewBucketAsync();
+        await SendAsync(HttpMethod.Put, $"/{bucket}/foo", "bar");
+
+        var response = await SendAsync(HttpMethod.Get, $"/{bucket}/foo?tagging");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<TagSet/>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/{bucket}/missing?tagging")).StatusCode);
     }
 
     [Fact]

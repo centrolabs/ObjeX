@@ -57,14 +57,14 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     [InlineData("0 4 * * 0", "Mars/Olympus_Mons")]
     public async Task Save_RejectsAnInvalidSchedule_AndStoresNothing(string cron, string timeZone)
     {
-        var before = Hangfire("cleanup-abandoned-multipart").Cron;
+        var before = Hangfire("recount-bucket-stats").Cron;
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, cron, timeZone), "unused", TestContext.Current.CancellationToken));
+            Scheduler.SaveAsync(new JobScheduleChange("recount-bucket-stats", true, cron, timeZone), "unused", TestContext.Current.CancellationToken));
 
         await using var db = await DbAsync();
-        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "cleanup-abandoned-multipart", cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal(before, Hangfire("cleanup-abandoned-multipart").Cron);
+        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "recount-bucket-stats", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(before, Hangfire("recount-bucket-stats").Cron);
     }
 
     [Fact]

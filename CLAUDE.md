@@ -573,6 +573,7 @@ PUT    /{bucket}                → create bucket; repeating it for your own buc
 DELETE /{bucket}                → delete bucket
 PUT    /{bucket}/{*key}         → upload object (returns ETag header); x-amz-copy-source → CopyObject (onto itself only with x-amz-metadata-directive: REPLACE, which takes Content-Type and x-amz-meta-* from the request); x-amz-meta-* captured
 GET|PUT|DELETE /{bucket}/{*key}?acl|tagging|attributes|retention|… → 501 NotImplemented; never touches the object
+GET    /{bucket}/{*key}?tagging → empty TagSet (objects carry no tags; aws s3 cp reads it before a multipart copy)
 x-amz-object-lock-* headers           → 400 InvalidRequest (no bucket has an Object Lock configuration); SSE-C headers and x-amz-bucket-object-lock-enabled: true → 501 (S3Subresources.UnsupportedHeaders, ahead of the endpoints)
 PUT    /{bucket}/{*key}?partNumber=N&uploadId=X → UploadPart; upserts part, returns ETag header; with x-amz-copy-source it is UploadPartCopy (optional x-amz-copy-source-range bytes=first-last, CopyPartResult XML)
 GET    /{bucket}/{*key}         → download object; ?download=true forces application/octet-stream attachment; Range requests supported; x-amz-meta-* and stored system headers returned; response-content-type/-cache-control/-content-disposition/-content-encoding/-content-language/-expires override them; x-objex-verify-integrity header triggers ETag re-hash (500 on mismatch; multipart objects are served without the check)

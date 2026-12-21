@@ -18,7 +18,8 @@ public static class S3Subresources
 
     public static bool IsUnsupportedOnBucket(HttpRequest request) => Bucket.Any(request.Query.ContainsKey);
 
-    public static bool IsUnsupportedOnObject(HttpRequest request) => Object.Any(request.Query.ContainsKey);
+    public static bool IsUnsupportedOnObject(HttpRequest request, bool allowTagging = false) =>
+        Object.Any(q => request.Query.ContainsKey(q) && !(allowTagging && q == "tagging"));
 
     // No bucket has an Object Lock configuration and no object a customer key; accepting the headers would claim both.
     public static (string Code, string Message, int Status)? UnsupportedHeaders(HttpRequest request)

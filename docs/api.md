@@ -28,6 +28,7 @@ Auth is AWS Signature Version 4. Create credentials in the web UI under **Settin
 | `GET` | `/{bucket}?versions` | List versions with `key-marker`; each object is its own `null` version |
 | `GET` | `/{bucket}?versioning` | Empty configuration: buckets are never versioned |
 | any | `?acl`, `?policy`, `?cors`, `?lifecycle`, `?tagging` and other subresources, on buckets and objects | `501 Not Implemented` |
+| `GET` | `/{bucket}/{key}?tagging` | empty `TagSet`: objects carry no tags |
 
 Send `x-objex-verify-integrity: true` on a download to re-hash the object before streaming it.
 

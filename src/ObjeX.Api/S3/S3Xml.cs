@@ -132,6 +132,10 @@ public static class S3Xml
         Results.Content("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>",
             "application/xml", Encoding.UTF8);
 
+    public static IResult EmptyTagging() =>
+        Results.Content("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet/></Tagging>",
+            "application/xml", Encoding.UTF8);
+
     public static IResult Error(string code, string message, int statusCode = 400) => new ErrorResult(code, message, statusCode);
 
     private sealed record ErrorResult(string Code, string Message, int StatusCode) : IResult

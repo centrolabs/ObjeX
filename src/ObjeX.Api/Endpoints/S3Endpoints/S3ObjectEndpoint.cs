@@ -255,7 +255,7 @@ public static class S3ObjectEndpoint
             IObjectStorageService storage,
             Infrastructure.Data.ObjeXDbContext db) =>
         {
-            if (S3Subresources.IsUnsupportedOnObject(request))
+            if (S3Subresources.IsUnsupportedOnObject(request, allowTagging: true))
                 return S3Subresources.NotImplemented();
 
             // ListParts: GET /{bucket}/{*key}?uploadId=X
@@ -271,6 +271,10 @@ public static class S3ObjectEndpoint
             var obj = await metadata.GetObjectAsync(bucket, key);
             if (obj is null)
                 return S3Xml.Error(S3Errors.NoSuchKey, "The specified key does not exist.", 404);
+
+            // Objects carry no tags; aws s3 cp reads the empty set before a multipart copy.
+            if (request.Query.ContainsKey("tagging"))
+                return S3Xml.EmptyTagging();
 
             ObjectHeaders.Apply(ctx.Response, obj.CustomMetadata);
 
