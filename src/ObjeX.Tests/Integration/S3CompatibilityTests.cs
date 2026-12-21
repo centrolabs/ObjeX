@@ -33,4 +33,24 @@ public class S3CompatibilityTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("us-east-1", xml);
     }
+
+    [Theory]
+    [InlineData("/test-bucket/locked.txt", "x-amz-object-lock-mode", "COMPLIANCE", 400, "InvalidRequest")]
+    [InlineData("/test-bucket/locked.txt", "x-amz-object-lock-legal-hold", "ON", 400, "InvalidRequest")]
+    [InlineData("/test-bucket/locked.txt", "x-amz-server-side-encryption-customer-algorithm", "AES256", 501, "NotImplemented")]
+    [InlineData("/locked-bucket", "x-amz-bucket-object-lock-enabled", "true", 501, "NotImplemented")]
+    public async Task ObjectLockAndCustomerKeyHeaders_AreRefused(string path, string header, string value, int status, string code)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = new ByteArrayContent([]) };
+        request.Headers.Add(header, value);
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal((HttpStatusCode)status, response.StatusCode);
+        Assert.Contains(code, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var head = new HttpRequestMessage(HttpMethod.Head, path);
+        S3RequestSigner.SignRequest(head, factory.AccessKeyId, factory.SecretAccessKey);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.SendAsync(head, TestContext.Current.CancellationToken)).StatusCode);
+    }
 }

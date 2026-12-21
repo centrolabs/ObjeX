@@ -46,6 +46,9 @@ public static class S3Pipeline
         });
         s3.UseCors("S3");
         s3.UseMiddleware<SigV4AuthMiddleware>();
+        s3.Use((ctx, next) => S3Subresources.UnsupportedHeaders(ctx.Request) is { } error
+            ? S3Xml.WriteErrorAsync(ctx, error.Code, error.Message, error.Status)
+            : next(ctx));
 
         // Results.File answers a failed precondition or an unsatisfiable range with a bare status code,
         // and so does parameter binding for a value it cannot parse. The endpoints' own 400s have started a body.

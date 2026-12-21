@@ -22,13 +22,11 @@
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.1.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-    <!-- Pins for packages Hangfire pulls in older versions. -->
+    <!-- Newer than what Hangfire pulls in. -->
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Dapper.AOT" Version="1.1.0" />
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
-    <!-- Hangfire.Storage.SQLite pulls the SQLitePCLRaw 2.x native library, sqlite-net-pcl pulls SourceGear.sqlite3.
-         Both ship libe_sqlite3 next to the one EF Core ships through SQLitePCLRaw 3, and sqlite-net runs on the
-         shared 3.x provider, so only EF's copy is kept. -->
+    <!-- Only EF's libe_sqlite3 ships; sqlite-net runs on the shared SQLitePCLRaw 3 provider. -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" ExcludeAssets="all" />
     <PackageReference Include="SourceGear.sqlite3" Version="3.55.0" ExcludeAssets="all" />
   </ItemGroup>

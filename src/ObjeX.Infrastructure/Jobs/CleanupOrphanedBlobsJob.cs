@@ -33,15 +33,18 @@ public class CleanupOrphanedBlobsJob(
         var files = await Task.Run(() =>
             Directory.EnumerateFiles(storageService.BasePath, "*.blob", SearchOption.AllDirectories).ToList());
 
-        var deleted = 0;
-        foreach (var file in files)
-        {
-            if (knownPaths.Contains(Path.GetFullPath(file)) || File.GetLastWriteTimeUtc(file) >= cutoff)
-                continue;
+        var orphans = files
+            .Where(f => !knownPaths.Contains(Path.GetFullPath(f)) && File.GetLastWriteTimeUtc(f) < cutoff)
+            .ToList();
 
+        // Half the blobs gone at once means the database does not match the volume (empty, wrong or restored), not orphans.
+        if (orphans.Count * 2 > files.Count)
+            throw new InvalidOperationException(
+                $"Refusing to delete {orphans.Count} of {files.Count} blobs: the database knows {knownPaths.Count} objects. Check the connection string and the data volume.");
+
+        foreach (var file in orphans)
             File.Delete(file);
-            deleted++;
-        }
+        var deleted = orphans.Count;
 
         sw.Stop();
         var result = new CleanupResult(files.Count, deleted, sw.Elapsed.TotalSeconds, DateTime.UtcNow);

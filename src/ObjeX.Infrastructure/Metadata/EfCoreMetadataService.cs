@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Linq.Expressions;
+using System.Text;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
@@ -134,7 +136,7 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
         {
             var query = ctx.BlobObjects.AsNoTracking().Where(o => o.BucketName == bucketName);
             if (!string.IsNullOrEmpty(prefix))
-                query = query.Where(o => o.Key.StartsWith(prefix));
+                query = KeysUnder(ctx, query, prefix);
             if (!string.IsNullOrEmpty(bound))
                 query = KeysFrom(ctx, query, bound, inclusive);
             var page = await OrderByKey(ctx, query).Take(batchSize).ToListAsync(ctk);
@@ -142,6 +144,8 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
             // Ordinal compares UTF-16 code units, which differs from UTF-8 byte order only for supplementary characters.
             foreach (var obj in page)
             {
+                if (!string.IsNullOrEmpty(prefix) && !obj.Key.StartsWith(prefix, StringComparison.Ordinal))
+                    return new ListObjectsResult(objects, commonPrefixes);
                 if (skip is not null && obj.Key.StartsWith(skip, StringComparison.Ordinal))
                     continue;
 
@@ -186,13 +190,24 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
         return idx < 0 ? null : key[..(idx + delimiter.Length)];
     }
 
-    // The smallest string above every string that starts with s; null where a surrogate makes that unsafe.
+    // The smallest string above every string that starts with s in UTF-8 byte order; null when none exists.
     private static string? Successor(string s)
     {
-        var next = s[^1] + 1;
-        return char.IsSurrogate(s[^1]) || next > char.MaxValue || char.IsSurrogate((char)next)
-            ? null
-            : s[..^1] + (char)next;
+        if (Rune.DecodeLastFromUtf16(s, out var last, out var length) != OperationStatus.Done || last.Value == 0x10FFFF)
+            return null;
+        var next = last.Value == 0xD7FF ? 0xE000 : last.Value + 1;
+        return s[..^length] + new Rune(next);
+    }
+
+    // A byte-order range instead of StartsWith, whose LIKE ignores case on SQLite.
+    private static IQueryable<BlobObject> KeysUnder(ObjeXDbContext ctx, IQueryable<BlobObject> query, string prefix)
+    {
+        query = KeysFrom(ctx, query, prefix, inclusive: true);
+        if (Successor(prefix) is not { } end)
+            return query;
+        return IsPostgreSql(ctx)
+            ? query.Where(o => string.Compare(EF.Functions.Collate(o.Key, "C"), end) < 0)
+            : query.Where(o => string.Compare(o.Key, end) < 0);
     }
 
     private static IQueryable<BlobObject> KeysFrom(ObjeXDbContext ctx, IQueryable<BlobObject> query, string bound, bool inclusive) => (IsPostgreSql(ctx), inclusive) switch
@@ -213,9 +228,10 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
             .Where(KeyMatches(ctx, term))
             .Where(o => !o.Key.EndsWith("/"));
         if (!string.IsNullOrEmpty(prefix))
-            query = query.Where(o => o.Key.StartsWith(prefix));
+            query = KeysUnder(ctx, query, prefix);
 
-        return await OrderByKey(ctx, query).Take(limit).ToListAsync(ctk);
+        var hits = await OrderByKey(ctx, query).Take(limit).ToListAsync(ctk);
+        return string.IsNullOrEmpty(prefix) ? hits : hits.TakeWhile(o => o.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
     }
 
     public async Task<IReadOnlyList<BlobObject>> SearchAllObjectsAsync(string? ownerFilter, string term, int limit, bool bestFirst = false, CancellationToken ctk = default)

@@ -274,25 +274,13 @@ public static class S3ObjectEndpoint
 
             ObjectHeaders.Apply(ctx.Response, obj.CustomMetadata);
 
-            Stream stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
+            // Opt-in integrity check, hashed from disk before streaming. Multipart ETags hash the part MD5s, not the blob.
+            if (request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag)
+                && await ETags.ComputeAsync(storage, bucket, key, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
+                return S3Xml.Error(S3Errors.InternalError,
+                    $"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", 500);
 
-            // Opt-in integrity verification: re-hash the blob and compare against stored ETag.
-            // Buffers the entire file in memory — only use when integrity matters more than speed.
-            // Multipart objects are served unverified: their ETag hashes the part MD5s, not the blob.
-            if (request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag))
-            {
-                await using var hashingStream = new HashingStream(stream);
-                var buffer = new MemoryStream();
-                await hashingStream.CopyToAsync(buffer, ctx.RequestAborted);
-                var computedETag = hashingStream.GetETag();
-
-                if (computedETag != obj.ETag)
-                    return S3Xml.Error(S3Errors.InternalError,
-                        $"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", 500);
-
-                buffer.Position = 0;
-                stream = buffer;
-            }
+            var stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
 
             var fileName = Path.GetFileName(obj.Key);
 

@@ -20,6 +20,18 @@ public static class S3Subresources
 
     public static bool IsUnsupportedOnObject(HttpRequest request) => Object.Any(request.Query.ContainsKey);
 
+    // No bucket has an Object Lock configuration and no object a customer key; accepting the headers would claim both.
+    public static (string Code, string Message, int Status)? UnsupportedHeaders(HttpRequest request)
+    {
+        var names = request.Headers.Keys;
+        if (names.Any(h => h.StartsWith("x-amz-object-lock-", StringComparison.OrdinalIgnoreCase)))
+            return (S3Errors.InvalidRequest, "Bucket is missing Object Lock Configuration", StatusCodes.Status400BadRequest);
+        if (names.Any(h => h.Contains("server-side-encryption-customer-", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(request.Headers["x-amz-bucket-object-lock-enabled"], "true", StringComparison.OrdinalIgnoreCase))
+            return (S3Errors.NotImplemented, "This operation is not yet supported.", StatusCodes.Status501NotImplemented);
+        return null;
+    }
+
     public static IResult NotImplemented() =>
         S3Xml.Error(S3Errors.NotImplemented, "This operation is not yet supported.", StatusCodes.Status501NotImplemented);
 }

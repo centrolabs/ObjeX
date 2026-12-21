@@ -54,6 +54,15 @@ public class ObjectListingOrderTests(ObjeXFactory factory) : IClassFixture<ObjeX
     }
 
     [Fact]
+    public async Task Prefix_IsCaseSensitive()
+    {
+        await SeedAsync("order-case", "Photos/a.jpg", "photos/b.jpg", "Photos2/c.jpg", "\U0001F600/d.txt", "\U0001F601/e.txt");
+
+        Assert.Equal(["Photos/a.jpg"], (await ListAsync("order-case", "Photos/")).Objects.Select(o => o.Key));
+        Assert.Equal(["\U0001F600/d.txt"], (await ListAsync("order-case", "\U0001F600")).Objects.Select(o => o.Key));
+    }
+
+    [Fact]
     public async Task WithPrefixAndDelimiter_KeysBelowThePrefixAreOrdered()
     {
         await SeedAsync("order-prefix", "b.txt", "a/2.txt", "B.txt", "a/1.txt", "a.txt", "Z.txt", "ä.txt");

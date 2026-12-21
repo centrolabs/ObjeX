@@ -6,13 +6,10 @@
 @using ObjeX.Infrastructure.Data
 @using ObjeX.Web.Components.Dialogs
 @using ObjeX.Web.Helpers
-@using Microsoft.Extensions.Options
-@using ObjeX.Infrastructure.Options
 @inject UserManager<User> UserManager
 @inject IDbContextFactory<ObjeXDbContext> DbFactory
 @inject DialogService DialogService
 @inject NotificationService NotificationService
-@inject IOptions<DefaultAdminOptions> DefaultAdmin
 @inject BrowserTimeZone Tz
 
 <PageTitle>Users — ObjeX</PageTitle>
@@ -134,8 +131,11 @@ else
                             {
                                 <OxMenuItem Icon="lock_open" OnClick="@(() => Unlock(row))">Unlock</OxMenuItem>
                             }
-                            <OxMenuItem Icon="sd_storage" OnClick="@(() => SetQuota(row))">Set storage quota</OxMenuItem>
-                            @if (row.Id != _currentUserId && row.Role != "Admin")
+                            @if (_currentUserIsAdmin || CanManage(row))
+                            {
+                                <OxMenuItem Icon="sd_storage" OnClick="@(() => SetQuota(row))">Set storage quota</OxMenuItem>
+                            }
+                            @if (CanManage(row))
                             {
                                 @if (_currentUserIsAdmin)
                                 {
@@ -283,9 +283,10 @@ else
     async Task CreateUser()
     {
         var result = await DialogService.OpenAsync<CreateUserDialog>("New user",
+            new Dictionary<string, object?> { { nameof(CreateUserDialog.AllowManager), _currentUserIsAdmin } },
             options: new DialogOptions { Width = OxSizes.DialogSmall, CloseDialogOnOverlayClick = true, ShowClose = true });
 
-        if (result is not CreateUserDialog.Result r) return;
+        if (result is not CreateUserDialog.Result r || !UserRules.CanCreate(_currentUserIsAdmin, r.Role)) return;
 
         var password = GeneratePassword();
         var user = new User
@@ -312,13 +313,23 @@ else
             options: new DialogOptions { Width = OxSizes.DialogMedium, CloseDialogOnOverlayClick = false, ShowClose = false });
     }
 
+    bool CanManage(UserRow row) => UserRules.CanManage(_currentUserIsAdmin, _currentUserId, row.Id, [row.Role]);
+
+    // The row can be stale, so the rule is checked again on the stored roles.
+    async Task<User?> FindManagedAsync(string id)
+    {
+        var user = await UserManager.FindByIdAsync(id);
+        return user is not null && UserRules.CanManage(_currentUserIsAdmin, _currentUserId, user.Id, await UserManager.GetRolesAsync(user)) ? user : null;
+    }
+
     async Task ToggleRole(UserRow row)
     {
+        if (!_currentUserIsAdmin) return;
         var isPromoting = row.Role == "User";
         var action = isPromoting ? "Promote to Manager" : "Demote to User";
         if (!await ConfirmDialog.AskAsync(DialogService, action, $"{action}: \"{row.Username}\"?", action)) return;
 
-        var user = await UserManager.FindByIdAsync(row.Id);
+        var user = await FindManagedAsync(row.Id);
         if (user is null) return;
 
         if (isPromoting)
@@ -340,7 +351,7 @@ else
     {
         if (!await ConfirmDialog.AskAsync(DialogService, "Reset password", $"Reset password for \"{row.Username}\"? They will be required to change it on next login.", "Reset")) return;
 
-        var user = await UserManager.FindByIdAsync(row.Id);
+        var user = await FindManagedAsync(row.Id);
         if (user is null) return;
 
         var password = GeneratePassword();
@@ -364,7 +375,7 @@ else
 
     async Task ToggleDeactivate(UserRow row)
     {
-        var user = await UserManager.FindByIdAsync(row.Id);
+        var user = await FindManagedAsync(row.Id);
         if (user is null) return;
 
         var action = user.IsDeactivated ? "Reactivate" : "Deactivate";
@@ -392,7 +403,7 @@ else
 
         if (input is not int gb) return;
 
-        var user = await UserManager.FindByIdAsync(row.Id);
+        var user = _currentUserIsAdmin ? await UserManager.FindByIdAsync(row.Id) : await FindManagedAsync(row.Id);
         if (user is null) return;
 
         user.StorageQuotaBytes = gb == 0 ? null : gb * 1024L * 1024 * 1024;
@@ -421,9 +432,10 @@ else
     async Task DeleteUser(UserRow row)
     {
         if (!await ConfirmDialog.AskAsync(DialogService, "Delete user", $"Delete user \"{row.Username}\"? This cannot be undone.", "Delete", danger: true)) return;
+        if (await FindManagedAsync(row.Id) is null) return;
 
         // The bucket FK is Restrict, so the rows must move to admin on the same fresh context that deletes the user.
-        var adminUser = await UserManager.FindByNameAsync(DefaultAdmin.Value.Username);
+        var adminUser = (await UserManager.GetUsersInRoleAsync("Admin")).FirstOrDefault();
 
         await using (var db = await DbFactory.CreateDbContextAsync())
         {

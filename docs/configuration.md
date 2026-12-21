@@ -98,7 +98,7 @@ ObjeX can create buckets and one S3 credential on startup, owned by the default 
 | Role | Access |
 |---|---|
 | Admin | Everything: users, roles, all buckets, Jobs page and Hangfire dashboard, settings |
-| Manager | Users page, settings, all buckets; cannot change roles |
+| Manager | Users page for accounts with the role User, settings, all buckets; cannot change roles |
 | User | Own buckets and S3 credentials |
 
 The default admin cannot be deleted or demoted. Admin and Manager can unlock locked accounts on the **Users** page. Lockout is per account; there is no IP-based limiting, because behind CGNAT or a shared proxy one IP is many users.

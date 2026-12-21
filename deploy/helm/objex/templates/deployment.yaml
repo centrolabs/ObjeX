@@ -1,3 +1,6 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "replicaCount must be 1: ObjeX runs as a single replica." }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,6 +9,9 @@ metadata:
     {{- include "objex.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  # One pod holds the volume and the in-process locks; the old one stops before the new one starts.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "objex.selectorLabels" . | nindent 6 }}
@@ -56,17 +62,22 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+          # Startup runs the migrations before the port opens.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: ui
+            periodSeconds: 5
+            failureThreshold: 120
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: ui
-            initialDelaySeconds: 10
             periodSeconds: 30
           readinessProbe:
             httpGet:
               path: /health/ready
               port: ui
-            initialDelaySeconds: 10
             periodSeconds: 10
           {{- with .Values.resources }}
           resources:

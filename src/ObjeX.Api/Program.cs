@@ -139,8 +139,10 @@ BackgroundJobs.RegisterRecurringJobs(app.Services);
 
 if (metrics.Enabled)
     app.MapObjeXMetrics(metrics);
-app.MapHealthChecks("/health");
-app.MapHealthChecks("/health/live");
+// Liveness runs no checks: a DB outage or a full disk must not restart the process.
+var liveness = new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false };
+app.MapHealthChecks("/health", liveness);
+app.MapHealthChecks("/health/live", liveness);
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready")

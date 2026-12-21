@@ -1,4 +1,7 @@
 using System.Net;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ObjeX.Tests.Integration;
 
@@ -18,6 +21,17 @@ public class WebAppTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var client = factory.CreateClient();
         var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Health_Liveness_IgnoresFailingChecks()
+    {
+        using var failing = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.AddHealthChecks().AddCheck("down", () => HealthCheckResult.Unhealthy(), tags: ["ready"])));
+        var client = failing.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]

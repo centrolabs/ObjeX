@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Components.Authorization;
+using ObjeX.Api.Auth;
 using ObjeX.Api.Options;
 using ObjeX.Core.Interfaces;
 using ObjeX.Core.Models;
@@ -118,7 +120,7 @@ public static class ServiceCollectionExtensions
             .AddClaimsPrincipalFactory<UserClaimsPrincipalFactory<User, IdentityRole>>();
 
         services.Configure<SecurityStampValidatorOptions>(options =>
-            options.ValidationInterval = TimeSpan.FromMinutes(5));
+            options.ValidationInterval = RevalidatingIdentityStateProvider.Interval);
 
         services.AddAuthentication(options =>
         {
@@ -161,6 +163,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CommandPaletteState>();
         services.AddScoped<UiClock>();
         services.AddCascadingAuthenticationState();
+        services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityStateProvider>();
         services.AddResponseCompression(options => options.EnableForHttps = true);
 
         return services;

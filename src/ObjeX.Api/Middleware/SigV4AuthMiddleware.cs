@@ -87,6 +87,13 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
             return;
         }
 
+        if (context.Request.Headers.Keys.FirstOrDefault(h => h.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase)
+                && !parsed.SignedHeaders.Contains(h, StringComparer.OrdinalIgnoreCase)) is { } unsigned)
+        {
+            await WriteError(context, S3Errors.AccessDenied, $"There were headers present in the request which were not signed: {unsigned.ToLowerInvariant()}", 403);
+            return;
+        }
+
         if (!await VerifyPayloadHashAsync(context.Request))
         {
             logger.LogWarning("SigV4: payload hash mismatch for {KeyId}", safeKeyId);
