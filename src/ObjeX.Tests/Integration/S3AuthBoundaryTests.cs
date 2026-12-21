@@ -154,4 +154,40 @@ public class S3AuthBoundaryTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
         var response = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task UnsignedAmzHeader_Returns403()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket");
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+        request.Headers.Add("x-amz-meta-added", "later");
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("x-amz-meta-added", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CloudFrontId_NeedsNoSignature()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket");
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+        request.Headers.Add("X-Amz-Cf-Id", "added-by-cloudfront");
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task PresignedPut_WithAddedCopySource_Returns403()
+    {
+        var url = PresignedUrlGenerator.Generate("http://localhost:9000", "test-bucket", "presigned-copy.txt",
+            factory.AccessKeyId, factory.SecretAccessKey, expiresSeconds: 3600, method: "PUT");
+        var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = new ByteArrayContent([]) };
+        request.Headers.Add("x-amz-copy-source", "/test-bucket/presigned-test.txt");
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

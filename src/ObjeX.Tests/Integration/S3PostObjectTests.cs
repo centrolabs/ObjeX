@@ -93,6 +93,16 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("x-amz-server-side-encryption-customer-algorithm", HttpStatusCode.NotImplemented)]
+    [InlineData("x-amz-object-lock-mode", HttpStatusCode.BadRequest)]
+    public async Task CustomerKeyAndObjectLockFields_AreRefused(string field, HttpStatusCode status)
+    {
+        var response = await PostAsync("post-refused.txt", PolicyJson(DateTime.UtcNow.AddMinutes(5).ToString("o"), field), extraField: field);
+
+        Assert.Equal(status, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> PostAsync(string key, string policyJson, bool corruptSignature = false, string? extraField = null)
     {
         var policyB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(policyJson));
@@ -115,9 +125,10 @@ public class S3PostObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         return await factory.CreateS3Client().PostAsync($"/{Bucket}", content);
     }
 
-    private static string PolicyJson(string? expiration)
+    private static string PolicyJson(string? expiration, string? field = null)
     {
         var exp = expiration is null ? "" : $"\"expiration\":\"{expiration}\",";
-        return $"{{{exp}\"conditions\":[{{\"bucket\":\"{Bucket}\"}},[\"starts-with\",\"$key\",\"post-\"]]}}";
+        var extra = field is null ? "" : $",[\"starts-with\",\"${field}\",\"\"]";
+        return $"{{{exp}\"conditions\":[{{\"bucket\":\"{Bucket}\"}},[\"starts-with\",\"$key\",\"post-\"]{extra}]}}";
     }
 }

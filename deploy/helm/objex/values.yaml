@@ -3,6 +3,7 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
+# Must stay 1: SQLite, the blob volume and the upload locks belong to one process.
 replicaCount: 1
 
 # 1654 is the app user of the image. fsGroup gives it the volume.

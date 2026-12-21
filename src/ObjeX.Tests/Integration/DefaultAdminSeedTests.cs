@@ -39,6 +39,22 @@ public class DefaultAdminSeedTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
 
         Assert.False(admin.MustChangePassword);
     }
+
+    [Fact]
+    public async Task RenamedAdmin_IsNotRecreatedOnRestart()
+    {
+        await using var first = new ObjeXFactory();
+        using (var scope = first.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            Assert.True((await userManager.SetUserNameAsync((await userManager.FindByNameAsync("admin"))!, "root")).Succeeded);
+        }
+
+        await using var second = first.Restart();
+        using var check = second.CreateScope();
+        var admins = await check.ServiceProvider.GetRequiredService<UserManager<User>>().GetUsersInRoleAsync("Admin");
+        Assert.Equal(["root"], admins.Select(u => u.UserName));
+    }
 }
 
 /// <summary>Its own temp directory and database, so the seed runs against an empty user table.</summary>

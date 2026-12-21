@@ -78,6 +78,9 @@ public static class S3PostObjectEndpoint
         if (policyError is not null)
             return S3Xml.Error(S3Errors.AccessDenied, policyError, 403);
 
+        if (S3Subresources.UnsupportedFields(form) is { } unsupported)
+            return unsupported;
+
         if (ObjectKeyValidator.GetValidationError(key) is { } keyError)
             return S3Xml.Error(S3Errors.InvalidArgument, keyError);
 

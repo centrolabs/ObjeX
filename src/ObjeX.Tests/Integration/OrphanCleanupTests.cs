@@ -69,4 +69,24 @@ public class OrphanCleanupTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         await RunCleanupAsync();
         Assert.False(File.Exists(inFlight), "an old blob without a row is an orphan");
     }
+
+    [Fact]
+    public async Task MostBlobsWithoutRows_RunFails_AndDeletesNothing()
+    {
+        await UploadAsync("orphan/kept.txt");
+        var existing = Directory.EnumerateFiles(factory.BlobBasePath, "*.blob", SearchOption.AllDirectories).Count();
+        var dir = Path.Combine(factory.BlobBasePath, "lost-db", "00", "00");
+        Directory.CreateDirectory(dir);
+        var orphans = Enumerable.Range(0, Math.Max(existing + 1, CleanupOrphanedBlobsJob.SafetyMinimum)).Select(i => Path.Combine(dir, $"{i:x64}.blob")).ToList();
+        foreach (var file in orphans)
+        {
+            await File.WriteAllTextAsync(file, "x", TestContext.Current.CancellationToken);
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-2));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(RunCleanupAsync);
+
+        Assert.All(orphans, f => Assert.True(File.Exists(f)));
+        Directory.Delete(Path.Combine(factory.BlobBasePath, "lost-db"), recursive: true);
+    }
 }

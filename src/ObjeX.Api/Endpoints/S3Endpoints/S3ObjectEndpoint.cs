@@ -255,7 +255,7 @@ public static class S3ObjectEndpoint
             IObjectStorageService storage,
             Infrastructure.Data.ObjeXDbContext db) =>
         {
-            if (S3Subresources.IsUnsupportedOnObject(request))
+            if (S3Subresources.IsUnsupportedOnObject(request, allowTagging: true))
                 return S3Subresources.NotImplemented();
 
             // ListParts: GET /{bucket}/{*key}?uploadId=X
@@ -272,26 +272,21 @@ public static class S3ObjectEndpoint
             if (obj is null)
                 return S3Xml.Error(S3Errors.NoSuchKey, "The specified key does not exist.", 404);
 
+            // Objects carry no tags; aws s3 cp reads the empty set before a multipart copy.
+            if (request.Query.ContainsKey("tagging"))
+                return S3Xml.EmptyTagging();
+
             ObjectHeaders.Apply(ctx.Response, obj.CustomMetadata);
 
-            Stream stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
+            var stream = await storage.RetrieveAsync(bucket, key, ctx.RequestAborted);
 
-            // Opt-in integrity verification: re-hash the blob and compare against stored ETag.
-            // Buffers the entire file in memory — only use when integrity matters more than speed.
-            // Multipart objects are served unverified: their ETag hashes the part MD5s, not the blob.
-            if (request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag))
+            // Opt-in integrity check of the stream that is sent. Multipart ETags hash the part MD5s, not the blob.
+            if (request.Headers.ContainsKey("x-objex-verify-integrity") && !ETags.IsMultipart(obj.ETag)
+                && await ETags.ComputeAsync(stream, ctx.RequestAborted) is var computedETag && computedETag != obj.ETag)
             {
-                await using var hashingStream = new HashingStream(stream);
-                var buffer = new MemoryStream();
-                await hashingStream.CopyToAsync(buffer, ctx.RequestAborted);
-                var computedETag = hashingStream.GetETag();
-
-                if (computedETag != obj.ETag)
-                    return S3Xml.Error(S3Errors.InternalError,
-                        $"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", 500);
-
-                buffer.Position = 0;
-                stream = buffer;
+                await stream.DisposeAsync();
+                return S3Xml.Error(S3Errors.InternalError,
+                    $"Integrity check failed: stored ETag {obj.ETag} does not match computed {computedETag}.", 500);
             }
 
             var fileName = Path.GetFileName(obj.Key);

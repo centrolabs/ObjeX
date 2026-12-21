@@ -77,13 +77,12 @@ public static class DatabaseInitializer
         }
     }
 
-    /// <summary>Creates the configured admin if no user with that name exists. Never touches an existing one.</summary>
+    /// <summary>Creates the configured admin if no user has the Admin role, so a renamed admin is never recreated.</summary>
     private static async Task<User?> EnsureDefaultAdminAsync(IServiceProvider services, DefaultAdminOptions options, ILogger logger)
     {
         var userManager = services.GetRequiredService<UserManager<User>>();
 
-        var existing = await userManager.FindByNameAsync(options.Username);
-        if (existing is not null)
+        if ((await userManager.GetUsersInRoleAsync("Admin")).FirstOrDefault() is { } existing)
             return existing;
 
         // Nobody may keep the built-in password. No TemporaryPasswordExpiresAt — a fresh install must not lock itself out.

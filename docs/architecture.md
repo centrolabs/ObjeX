@@ -38,7 +38,7 @@ sequenceDiagram
 
   C->>A: PUT /{bucket}/{key} · Authorization AWS4-HMAC-SHA256
   A->>DB: S3Credentials by AccessKeyId
-  A->>A: timestamp ±15 min · signature · payload hash
+  A->>A: timestamp ±15 min · signature · every x-amz-* header signed · payload hash
   A-->>C: 403 on failure (S3 XML)
   A->>E: context.User = SigV4 identity
   E->>E: ObjectKeyValidator (400 InvalidArgument)
@@ -341,7 +341,8 @@ stateDiagram-v2
   Committed --> Orphaned : crash before SaveObjectAsync
   note right of Orphaned
     CleanupOrphanedBlobsJob (default Sun 03:00 UTC) deletes .blob files
-    with no row, unless modified within the last hour
+    with no row, unless modified within the last hour;
+    fails without deleting when 10+ orphans are over half the blobs
   end note
 ```
 

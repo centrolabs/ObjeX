@@ -68,6 +68,7 @@ public class ObjectSearchTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         await SeedAsync("search-prefix", "2024/q1/report.pdf", "2025/q1/report.pdf", "report.pdf");
 
         Assert.Equal(["2025/q1/report.pdf"], await SearchAsync("search-prefix", "2025/", "report"));
+        Assert.Empty(await SearchAsync("search-prefix", "REPORT", "pdf"));
         Assert.Equal(["2024/q1/report.pdf", "2025/q1/report.pdf", "report.pdf"], await SearchAsync("search-prefix", "", "report"));
     }
 

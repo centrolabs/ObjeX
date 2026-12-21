@@ -130,7 +130,7 @@ CSP is intentionally omitted — Blazor Server requires inline scripts and a Sig
 
 `GET /api/objects/{bucket}/{*key}` applies its own media-type allowlist, because the stored `Content-Type` is chosen by whoever uploaded the object. Only the allowlist in `InlineMediaTypes` (`ObjeX.Core/Utilities`: `image/png|jpeg|gif|webp|avif|bmp|x-icon`, `video/*`, `audio/*`, `application/pdf`, `text/plain`, compared on the media type with parameters stripped) is served inline; the preview gate in `Objects.razor` and `FilePreviewDialog` reads the same list, plus the text types of `TextPreview.IsTextLike`, which the dialog loads through storage rather than the endpoint; everything else — `text/html`, `image/svg+xml`, `application/octet-stream` — becomes `application/octet-stream` with `Content-Disposition: attachment`. Inline responses also carry `Content-Security-Policy: sandbox`, except PDFs, which Chrome's viewer refuses to render in a sandboxed document and which cannot script the parent DOM anyway.
 
-`SigV4AuthMiddleware` (`ObjeX.Api/Middleware/`) runs inside the S3 pipeline (`S3Pipeline.UseS3Api`), i.e. for every request arriving on `Server:S3Port`. It: parses the `Authorization: AWS4-HMAC-SHA256 ...` header (or presigned query params), looks up the `AccessKeyId` in `db.S3Credentials`, validates the HMAC-SHA256 signature, checks timestamp freshness (±15 min, presigned URLs use `X-Amz-Expires`), verifies the payload hash against `x-amz-content-sha256` — only that branch calls `EnableBuffering()`, so `UNSIGNED-PAYLOAD`, `STREAMING-*`, presigned and POST Object bodies are never spilled to a temp file — then sets `context.User` to a `ClaimsIdentity` with scheme `"SigV4"`. Returns S3 XML error responses on failure.
+`SigV4AuthMiddleware` (`ObjeX.Api/Middleware/`) runs inside the S3 pipeline (`S3Pipeline.UseS3Api`), i.e. for every request arriving on `Server:S3Port`. It: parses the `Authorization: AWS4-HMAC-SHA256 ...` header (or presigned query params), looks up the `AccessKeyId` in `db.S3Credentials`, validates the HMAC-SHA256 signature, refuses any `x-amz-*` header the signature does not cover (403 AccessDenied, as AWS; `x-amz-cf-id` from CloudFront is exempt), checks timestamp freshness (±15 min, presigned URLs use `X-Amz-Expires`), verifies the payload hash against `x-amz-content-sha256` — only that branch calls `EnableBuffering()`, so `UNSIGNED-PAYLOAD`, `STREAMING-*`, presigned and POST Object bodies are never spilled to a temp file — then sets `context.User` to a `ClaimsIdentity` with scheme `"SigV4"`. Returns S3 XML error responses on failure.
 
 ### 401 vs 302 for API Paths
 
@@ -151,14 +151,14 @@ No named policies are defined. S3 endpoints use `.RequireAuthorization()` on the
 - Roles: `Admin`, `Manager`, `User` — all three seeded on every startup (idempotent). See role table below.
 - Role hierarchy: Admin (1, permanent singleton) → Manager (0–N, promoted by Admin) → User (default)
   - **Admin**: full access, user management, role promotion, Settings incl. presigned URLs + storage quotas + search index status (read only), Jobs page and Hangfire dashboard, all buckets, unlimited storage by default
-  - **Manager**: Users page, Settings incl. presigned URLs + storage quotas, all buckets — cannot promote/demote roles, no Jobs page, unlimited storage by default
+  - **Manager**: Users page, Settings incl. presigned URLs + storage quotas, all buckets — manages accounts with the role User only (create, reset password, deactivate, delete, quota; `Helpers/UserRules`, checked again in each handler), cannot promote/demote roles, no Jobs page, unlimited storage by default
   - **User**: S3 credentials, dark mode, own buckets only, subject to global storage quota (configurable in Settings)
 - Password requirements relaxed for MVP (min 4 chars, no complexity rules)
-- Account lockout: `Auth:Lockout:MaxFailedAttempts` (default 5) failed logins lock the account for `Auth:Lockout:DurationMinutes` (default 5). Per account, failures only, enforced by Identity via `lockoutOnFailure: true` in `AccountEndpoints`. No IP-based rate limiting by design — CGNAT and shared proxies put many users behind one IP. A locked account shows as `Locked` on the Users page; **Unlock** is the first entry of the row's menu (Admin and Manager, any row including the admin's own) that clears `LockoutEnd` and resets the failed-attempt count. `Auth:RememberMeDays` (default 30) is the cookie lifetime for logins that tick "Stay signed in".
+- Account lockout: `Auth:Lockout:MaxFailedAttempts` (default 5) failed logins lock the account for `Auth:Lockout:DurationMinutes` (default 5). Per account, failures only, enforced by Identity via `lockoutOnFailure: true` in `AccountEndpoints`. No IP-based rate limiting by design — CGNAT and shared proxies put many users behind one IP. A locked account shows as `Locked` on the Users page; **Unlock** is the first entry of the row's menu (Admin on any row including its own, Manager on User rows) that clears `LockoutEnd` and resets the failed-attempt count. `Auth:RememberMeDays` (default 30) is the cookie lifetime for logins that tick "Stay signed in".
 - Email flows are no-ops — no `IEmailSender` registered, no email verification
 - Data protection keys (login cookie, antiforgery) live in the `data_protection_keys` table: `PersistKeysToDbContext<ObjeXDbContext>` with application name `ObjeX` in `AddObjeXDatabase`. The container has no user profile, so the default store would keep them in memory and every restart would sign everyone out. Stored without an XML encryptor, the same trust boundary as `SecretAccessKey`; the `No XML encryptor configured` warning on key creation is expected
 
-**Default admin** (created by `DatabaseInitializer` when no user with the configured `DefaultAdmin:Username` exists; an existing user is never modified):
+**Default admin** (created by `DatabaseInitializer` when no user has the Admin role, so a renamed admin is never recreated; an existing user is never modified; seeded resources and the buckets of a deleted user go to the Admin found by role):
 ```
 Username: admin  (or DefaultAdmin:Username in config)
 Email:    admin@objex.local  (or DefaultAdmin:Email)
@@ -174,6 +174,7 @@ Blazor Server cannot set HTTP cookies — the SignalR response is already commit
 
 ```
 POST /account/login   ← HTML form POST; sets Identity cookie; redirects to returnUrl, else to the start page
+POST /account/change-password ← forced first password (form from ChangePassword.razor, antiforgery token); resets it and reissues the cookie with RefreshSignInAsync
 GET  /account/logout  ← clears Identity cookie; redirects to /login
 ```
 
@@ -188,6 +189,8 @@ All pages using `MainLayout` are protected via `<AuthorizeView>` in `MainLayout.
 `RedirectToLogin.razor` calls `Navigation.NavigateTo("/login?returnUrl=...", forceLoad: true)` — `forceLoad: true` is required to escape the SignalR context and do a real page load.
 
 `AddCascadingAuthenticationState()` is registered in DI (`Startup/ServiceCollectionExtensions.AddObjeXBlazor`). Do not use the `<CascadingAuthenticationState>` wrapper component — it cannot cascade to interactive children from a static SSR parent. Components read the user from `[CascadingParameter] Task<AuthenticationState> AuthState`, never from `AuthenticationStateProvider` directly (analyzer BL0013): the cascade follows `AuthenticationStateChanged`.
+
+`Auth/RevalidatingIdentityStateProvider` is the circuit's `AuthenticationStateProvider`: every minute it checks that the account still exists, is not deactivated and has the security stamp of the circuit's principal (role change, password reset and deactivation update it); otherwise the layout redirects to login. The cookie's `SecurityStampValidator` uses the same one-minute interval, so `/api/*` follows within a minute too.
 
 ### S3Credential Model (`ObjeX.Core/Models/S3Credential.cs`)
 
@@ -243,7 +246,7 @@ services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<FileSys
 
 | Job class | Location | Schedule | Return type | What it does |
 |---|---|---|---|---|
-| `CleanupOrphanedBlobsJob` | `Infrastructure/Jobs/` | Default weekly Sun 03:00 UTC | `Task<CleanupResult>` | Derives the expected path of every object from bucket + key (never from the stored `StoragePath`, which goes stale when the data directory moves), scans `*.blob` files on disk, deletes any not in that set unless modified within the grace (`SystemSettings.OrphanGraceMinutes`, default 60, 15 to 10 080; an upload's blob exists before its row) |
+| `CleanupOrphanedBlobsJob` | `Infrastructure/Jobs/` | Default weekly Sun 03:00 UTC | `Task<CleanupResult>` | Derives the expected path of every object from bucket + key (never from the stored `StoragePath`, which goes stale when the data directory moves), scans `*.blob` files on disk, deletes any not in that set unless modified within the grace (`SystemSettings.OrphanGraceMinutes`, default 60, 15 to 10 080; an upload's blob exists before its row). Fails without deleting anything when 10 or more orphans are over half the blob files: the database does not match the volume |
 | `VerifyBlobIntegrityJob` | `Infrastructure/Jobs/` | Default weekly Sun 04:00 UTC | `Task<IntegrityResult>` | Reads every blob file, recomputes MD5, compares against stored ETag — logs errors for corrupted or missing blobs. Multipart objects (`ETags.IsMultipart`, ETag carries `-N`) count as `Skipped` and are never hashed, because their ETag is the MD5 of the part MD5s; a missing blob is still reported for them |
 | `CleanupAbandonedMultipartJob` | `Infrastructure/Jobs/` | Default weekly Sun 05:00 UTC | `Task<AbandonedMultipartResult>` | Deletes multipart uploads older than `SystemSettings.AbandonedMultipartDays` (default 7, 1 to 365; DB rows + part files on disk), also removes orphaned `_multipart` directories |
 | `RecountBucketStatsJob` | `Infrastructure/Jobs/` | Default weekly Sun 06:00 UTC | `Task<RecountResult>` | Compares ObjectCount and TotalSize of every bucket with its objects in one query and recounts only the buckets that drifted, through `UpdateBucketStatsAsync`; logs a warning per corrected bucket |
@@ -295,6 +298,7 @@ public interface IMetadataService
     Task<BlobObject?> GetObjectAsync(string bucketName, string key, CancellationToken ctk = default);
     Task<ListObjectsResult> ListObjectsAsync(string bucketName, string? prefix = null, string? delimiter = null, string? startAfter = null, int? maxKeys = null, CancellationToken ctk = default);
     // Keys in UTF-8 byte order: ORDER BY key, COLLATE "C" on PostgreSQL (decided by Database.ProviderName), also for the key > startAfter seek.
+    // A prefix is a byte-order range (key >= prefix AND key < Successor(prefix)), never StartsWith: SQLite's LIKE ignores ASCII case.
     // Reads 1000 rows per query; after a common prefix it jumps past all its keys (prefix with the last char + 1), so a folder of any size costs one row.
     // startAfter is exclusive and skips a common prefix at or before it; maxKeys counts objects plus prefixes, null = everything (UI, ZIP)
     // Search term: split into words at whitespace, a key must contain every word in any order. Per word: NFC and NFD spellings match alike (keys stay byte for byte); * = any run of characters, ? = exactly one; %, _ and \ stay literal. No wildcard = matches anywhere; with a wildcard = anchored at the end (*.pdf excludes a.pdfx). Translation in Infrastructure/Metadata/SearchPattern.cs
@@ -523,7 +527,7 @@ Keyboard handling: text-input dialogs (`CreateBucketDialog`, `CreateS3Credential
 
 **Server-side paging with Radzen + prerender:** Radzen DataGrid's `LoadData` event does NOT fire after the interactive WebSocket reconnects — the prerender phase consumes the initial trigger. Fix: call `_grid.Reload()` in `OnAfterRenderAsync(firstRender)`. See `AuditLog.razor` for the pattern.
 
-**Profile page** (`/profile`): username (alphanumeric only, no spaces, validated per-keystroke via `@oninput`), email, and password change sections. Error messages use `OxField` with `ReserveError`, which keeps the line so the form does not jump. After username save: `forceLoad: true` reload to refresh NavMenu. After password change: forced logout (`Navigation.NavigateTo("/account/logout", forceLoad: true)`).
+**Profile page** (`/profile`): username (alphanumeric only, no spaces, validated per-keystroke via `@oninput`), email, and password change sections. Error messages use `OxField` with `ReserveError`, which keeps the line so the form does not jump. Username and email are saved with `UserManager.UpdateAsync`, never `SetUserNameAsync` or `ChangeEmailAsync`: those change the security stamp, and the circuit cannot reissue the cookie, so revalidation would sign the user out. After username save: `forceLoad: true` reload to refresh NavMenu. After password change: forced logout (`Navigation.NavigateTo("/account/logout", forceLoad: true)`).
 
 ---
 
@@ -570,6 +574,8 @@ PUT    /{bucket}                → create bucket; repeating it for your own buc
 DELETE /{bucket}                → delete bucket
 PUT    /{bucket}/{*key}         → upload object (returns ETag header); x-amz-copy-source → CopyObject (onto itself only with x-amz-metadata-directive: REPLACE, which takes Content-Type and x-amz-meta-* from the request); x-amz-meta-* captured
 GET|PUT|DELETE /{bucket}/{*key}?acl|tagging|attributes|retention|… → 501 NotImplemented; never touches the object
+GET    /{bucket}/{*key}?tagging → empty TagSet (objects carry no tags; aws s3 cp reads it before a multipart copy)
+x-amz-object-lock-* headers (and POST Object form fields) → 400 InvalidRequest (no bucket has an Object Lock configuration); SSE-C headers and x-amz-bucket-object-lock-enabled: true → 501 (S3Subresources.UnsupportedHeaders, ahead of the endpoints)
 PUT    /{bucket}/{*key}?partNumber=N&uploadId=X → UploadPart; upserts part, returns ETag header; with x-amz-copy-source it is UploadPartCopy (optional x-amz-copy-source-range bytes=first-last, CopyPartResult XML)
 GET    /{bucket}/{*key}         → download object; ?download=true forces application/octet-stream attachment; Range requests supported; x-amz-meta-* and stored system headers returned; response-content-type/-cache-control/-content-disposition/-content-encoding/-content-language/-expires override them; x-objex-verify-integrity header triggers ETag re-hash (500 on mismatch; multipart objects are served without the check)
 GET    /{bucket}/{*key}?uploadId=X → ListParts XML

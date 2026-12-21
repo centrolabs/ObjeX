@@ -9,9 +9,12 @@
         <OxTextInput Type="email" Value="@_email" ValueChanged="OnEmailInput" Placeholder="user@example.com" Invalid="@(_emailError is not null)"
                      OnEnter="OnEnter" OnEscape="@(() => DialogService.Close(null))" />
     </OxField>
-    <OxField Label="Role">
-        <RadzenDropDown @bind-Value="_role" Data="_roles" />
-    </OxField>
+    @if (AllowManager)
+    {
+        <OxField Label="Role">
+            <RadzenDropDown @bind-Value="_role" Data="_roles" />
+        </OxField>
+    }
     <OxStack Row="true" Justify="OxJustify.End" Gap="4">
         <OxButton OnClick="@(() => DialogService.Close(null))">Cancel</OxButton>
         <OxButton Variant="OxButtonVariant.Primary" Disabled="@(!IsValid)" OnClick="OnCreate">Create</OxButton>
@@ -19,6 +22,8 @@
 </OxStack>
 
 @code {
+    [Parameter] public bool AllowManager { get; set; }
+
     string _username = string.Empty;
     string _email = string.Empty;
     string _role = "User";

@@ -93,7 +93,9 @@
     async Task OnSaveUsername()
     {
         if (_user is null) return;
-        var result = await UserManager.SetUserNameAsync(_user, _newUsername.Trim());
+        // UpdateAsync instead of SetUserNameAsync: a new security stamp would end this session, which cannot reissue its cookie.
+        _user.UserName = _newUsername.Trim();
+        var result = await UserManager.UpdateAsync(_user);
         if (result.Succeeded)
         {
             _currentUsername = _newUsername.Trim();
@@ -102,6 +104,7 @@
         }
         else
         {
+            _user.UserName = _currentUsername;
             NotificationService.Notify(NotificationSeverity.Error, "Failed", result.Errors.First().Description);
         }
     }
@@ -118,8 +121,8 @@
         if (_user is null) return;
         try { _ = new System.Net.Mail.MailAddress(_newEmail.Trim()); }
         catch { _emailError = "Enter a valid email address."; return; }
-        var token = await UserManager.GenerateChangeEmailTokenAsync(_user, _newEmail.Trim());
-        var result = await UserManager.ChangeEmailAsync(_user, _newEmail.Trim(), token);
+        _user.Email = _newEmail.Trim();
+        var result = await UserManager.UpdateAsync(_user);
         if (result.Succeeded)
         {
             _currentEmail = _newEmail.Trim();
@@ -127,6 +130,7 @@
         }
         else
         {
+            _user.Email = _currentEmail;
             NotificationService.Notify(NotificationSeverity.Error, "Failed", result.Errors.First().Description);
         }
     }
@@ -147,22 +151,8 @@
         if (_user is null) return;
         var result = await UserManager.ChangePasswordAsync(_user, _currentPassword, _newPassword);
         if (result.Succeeded)
-        {
-            if (_user.MustChangePassword)
-            {
-                _user.MustChangePassword = false;
-                _user.TemporaryPasswordExpiresAt = null;
-                await UserManager.UpdateAsync(_user);
-                Navigation.NavigateTo("/", forceLoad: true);
-            }
-            else
-            {
-                Navigation.NavigateTo("/account/logout", forceLoad: true);
-            }
-        }
+            Navigation.NavigateTo("/account/logout", forceLoad: true);
         else
-        {
             _passwordError = result.Errors.First().Description;
-        }
     }
 }

@@ -5,7 +5,7 @@ namespace ObjeX.Tests;
 
 /// <summary>
 /// Minimal AWS SigV4 header signer for test HTTP requests.
-/// Produces the Authorization, x-amz-date, and x-amz-content-sha256 headers.
+/// Signs host and every x-amz-* header present, as the SDKs do; headers added afterwards stay unsigned.
 /// </summary>
 public static class S3RequestSigner
 {
@@ -38,7 +38,12 @@ public static class S3RequestSigner
         request.Headers.TryAddWithoutValidation("x-amz-date", amzDate);
         request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
 
-        var signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+        var amzHeaders = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+            .Where(h => h.Key.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase))
+            .Select(h => (Name: h.Key.ToLowerInvariant(), Value: string.Join(",", h.Value.Select(v => v.Trim()))))
+            .OrderBy(h => h.Name, StringComparer.Ordinal)
+            .ToList();
+        var signedHeaders = string.Join(";", amzHeaders.Select(h => h.Name).Prepend("host"));
 
         // Handle both absolute and relative URIs (TestServer uses relative)
         string rawPath;
@@ -61,10 +66,7 @@ public static class S3RequestSigner
         var canonicalUri = string.Join("/", rawPath.Split('/').Select(segment => UriEncode(Uri.UnescapeDataString(segment))));
         var canonicalQuery = BuildCanonicalQueryString(rawQuery);
 
-        var canonicalHeaders =
-            $"host:{host}\n" +
-            $"x-amz-content-sha256:{payloadHash}\n" +
-            $"x-amz-date:{amzDate}\n";
+        var canonicalHeaders = $"host:{host}\n" + string.Concat(amzHeaders.Select(h => $"{h.Name}:{h.Value}\n"));
 
         var canonicalRequest = string.Join("\n",
             request.Method.Method.ToUpperInvariant(),
