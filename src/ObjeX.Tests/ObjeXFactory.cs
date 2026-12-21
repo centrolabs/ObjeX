@@ -83,8 +83,6 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
             // Tests don't need background job processing.
             services.RemoveAll<IHostedService>();
 
-            // Suppress PendingModelChangesWarning — StorageUsedBytes lives on as a shadow
-            // property in ObjeXDbContext, which EF flags as a pending change.
             // EF registers the options with TryAdd, so the originals are removed first or this override is a silent no-op.
             services.RemoveAll<DbContextOptions<ObjeXDbContext>>();
             services.RemoveAll<DbContextOptions>();

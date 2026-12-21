@@ -405,6 +405,23 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         Assert.Equal((HttpStatusCode)507, (await ObjeXFactory.CreateS3Client(tight).SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    [Fact]
+    public async Task UploadPartCopy_LargerThanTheSpaceAboveTheMinimum_Is507()
+    {
+        const long mb = 1024 * 1024;
+        var bucket = await NewBucketAsync();
+        await PutAsync(bucket, "source", new string('s', (int)(16 * mb)));
+        var init = await SendAsync(HttpMethod.Post, $"/{bucket}/target?uploads");
+        var uploadId = System.Xml.Linq.XDocument.Parse(await init.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Descendants().Single(e => e.Name.LocalName == "UploadId").Value;
+        using var tight = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.AddSingleton<ObjeX.Core.Interfaces.IStorageSpaceService>(new FixedSpace(new(100 * mb, 1000 * mb, 90 * mb)))));
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/target?partNumber=1&uploadId={uploadId}");
+        request.Headers.TryAddWithoutValidation("x-amz-copy-source", $"/{bucket}/source");
+        S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
+
+        Assert.Equal((HttpStatusCode)507, (await ObjeXFactory.CreateS3Client(tight).SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
     private sealed class FixedSpace(ObjeX.Core.Interfaces.StorageSpaceStatus status) : ObjeX.Core.Interfaces.IStorageSpaceService
     {
         public ObjeX.Core.Interfaces.StorageSpaceStatus Get() => status;
@@ -423,9 +440,15 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         Assert.Equal(expected, (await SendAsync(HttpMethod.Head, $"/{bucket}/clock")).Content.Headers.LastModified);
     }
 
+    // Only POST Object lifts the form limit; the anonymous login form keeps the default.
     [Fact]
-    public void PostObjectForms_AreLimitedByMaxUploadBytesOnly() =>
-        Assert.Equal(long.MaxValue, factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Features.FormOptions>>().Value.MultipartBodyLengthLimit);
+    public void FormLimit_IsRaisedForPostObjectOnly()
+    {
+        Assert.Equal(new Microsoft.AspNetCore.Http.Features.FormOptions().MultipartBodyLengthLimit,
+            factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Features.FormOptions>>().Value.MultipartBodyLengthLimit);
+        Assert.Equal(5L * 1024 * 1024 * 1024, ObjeX.Api.S3.S3Pipeline.PostObjectFormOptions(null).MultipartBodyLengthLimit);
+        Assert.Equal(1000, ObjeX.Api.S3.S3Pipeline.PostObjectFormOptions(1000).MultipartBodyLengthLimit);
+    }
 
     [Fact]
     public async Task PutIfMatch_WritesOnlyOverTheMatchingETag()

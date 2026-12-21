@@ -62,9 +62,9 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
         if (!isPrivileged && bucket.OwnerId != userId)
             throw new UnauthorizedAccessException($"You do not own bucket '{bucketName}'.");
 
-        var objects = await ctx.BlobObjects.Where(o => o.BucketName == bucketName).ToListAsync(ctk);
-        if (onlyIfEmpty && objects.Count > 0)
+        if (onlyIfEmpty && await ctx.BlobObjects.AnyAsync(o => o.BucketName == bucketName, ctk))
             return false;
+        var objects = await ctx.BlobObjects.Where(o => o.BucketName == bucketName).ToListAsync(ctk);
         ctx.BlobObjects.RemoveRange(objects);
         ctx.Buckets.Remove(bucket);
         if (auditUserId is not null)

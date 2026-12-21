@@ -63,7 +63,8 @@ public static class S3ObjectEndpoint
                 if (!IsPrivileged(ctx) && upload.InitiatedByUserId != GetCallerId(ctx))
                     return S3Xml.Error(S3Errors.NoSuchUpload, "The specified upload does not exist.", 404);
 
-                if (!space.Get().Fits(S3RequestBody.DecodedContentLength(request) ?? 0))
+                // A copied part is checked below, once its range length is known.
+                if (!request.Headers.ContainsKey("x-amz-copy-source") && !space.Get().Fits(S3RequestBody.DecodedContentLength(request) ?? 0))
                     return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
                 if (!ContentMd5.TryParse(request.Headers.ContentMD5, out var expectedPartMd5))
@@ -84,6 +85,8 @@ public static class S3ObjectEndpoint
                         return partConditionFailed;
                     if (CopySourceRange.TryParse(request.Headers["x-amz-copy-source-range"], srcObj.Size, out var first, out var length) is { } rangeError)
                         return rangeError;
+                    if (!space.Get().Fits(length))
+                        return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
                     var source = await storage.RetrieveAsync(srcBucket, srcKey, ctx.RequestAborted);
                     source.Seek(first, SeekOrigin.Begin);

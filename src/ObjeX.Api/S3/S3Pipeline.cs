@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Diagnostics;
 using ObjeX.Api.Endpoints.S3Endpoints;
 using ObjeX.Api.Middleware;
@@ -17,10 +18,12 @@ public static class S3Pipeline
     {
         services.AddCors(options => options.AddPolicy("S3", policy =>
             policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader().WithExposedHeaders("ETag")));
-        // POST Object files are bounded by Kestrel's MaxRequestBodySize (Storage:MaxUploadBytes), like every other upload, not by 128 MB.
-        services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = long.MaxValue);
         return services;
     }
+
+    /// <summary>POST Object forms only: bounded by Storage:MaxUploadBytes, else 5 GiB (the AWS POST limit), not by the 128 MB form default.</summary>
+    public static FormOptions PostObjectFormOptions(long? maxUploadBytes) =>
+        new() { MultipartBodyLengthLimit = maxUploadBytes ?? 5L * 1024 * 1024 * 1024 };
 
     private const string InvalidArgumentMessage = "A request parameter has an invalid value.";
 

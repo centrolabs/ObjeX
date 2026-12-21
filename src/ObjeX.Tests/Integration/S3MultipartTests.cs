@@ -146,6 +146,18 @@ public class S3MultipartTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         Assert.Equal(["b.bin"], Values(second, "Key"));
     }
 
+    [Fact]
+    public async Task ListMultipartUploads_KeyMarkerAfterACommonPrefix_MovesOn()
+    {
+        await InitiateAsync("list-uploads-c", "a/1.bin");
+        await InitiateAsync("list-uploads-c", "a/2.bin");
+        await InitiateAsync("list-uploads-c", "b.bin");
+
+        var second = await ListUploadsAsync("list-uploads-c", "delimiter=/&max-uploads=1&key-marker=a/");
+
+        Assert.Equal(["b.bin"], Values(second, "Key"));
+    }
+
     private async Task InitiateAsync(string bucket, string key)
     {
         var put = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}");

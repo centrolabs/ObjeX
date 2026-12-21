@@ -29,7 +29,8 @@ public record UploadListing(IReadOnlyList<MultipartUpload> Uploads, IReadOnlyLis
         {
             var common = delimiter is null || upload.Key.IndexOf(delimiter, prefix.Length, StringComparison.Ordinal) is not (var idx and >= 0)
                 ? null : upload.Key[..(idx + delimiter.Length)];
-            if (common is not null && prefixes.Count > 0 && prefixes[^1] == common)
+            // A common prefix at or before the marker was returned on an earlier page.
+            if (common is not null && (prefixes.Count > 0 && prefixes[^1] == common || keyMarker is not null && string.CompareOrdinal(common, keyMarker) <= 0))
                 continue;
             if (uploads.Count + prefixes.Count == max)
                 return new(uploads, prefixes, true, nextKey, nextId, prefix, delimiter, keyMarker, idMarker, max);

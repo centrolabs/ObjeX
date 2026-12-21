@@ -345,7 +345,11 @@ else
         var changed = isPromoting
             ? Succeeded(await UserManager.AddToRoleAsync(user, "Manager"))
             : Succeeded(await UserManager.RemoveFromRoleAsync(user, "Manager")) && Succeeded(await UserManager.AddToRoleAsync(user, "User"));
-        if (!changed || !Succeeded(await UserManager.UpdateSecurityStampAsync(user))) return;
+        if (!changed || !Succeeded(await UserManager.UpdateSecurityStampAsync(user)))
+        {
+            await LoadUsers();
+            return;
+        }
         await LoadUsers();
         NotificationService.Notify(NotificationSeverity.Success, action, $"\"{row.Username}\" role updated.");
     }

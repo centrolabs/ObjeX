@@ -1,3 +1,6 @@
+using ObjeX.Api.Options;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http.Features;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
@@ -121,6 +124,8 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
         // ReadFormAsync buffers the upload before we can check auth fields. This matches
         // AWS S3 behavior (credentials are form fields alongside the file). Upload size is
         // bounded by Kestrel's MaxRequestBodySize (Storage:MaxUploadBytes config).
+        var maxUploadBytes = context.RequestServices.GetRequiredService<IOptions<StorageOptions>>().Value.MaxUploadBytes;
+        context.Features.Set<IFormFeature>(new FormFeature(context.Request, S3Pipeline.PostObjectFormOptions(maxUploadBytes)));
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
 
         var policyB64 = form["policy"].ToString();

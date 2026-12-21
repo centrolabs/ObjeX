@@ -4,7 +4,7 @@ public record StorageSpaceStatus(long FreeBytes, long TotalBytes, long MinimumFr
 {
     public bool IsBelowMinimum => FreeBytes <= MinimumFreeBytes;
     /// <summary>Whether bytes more on disk keep the free space above the minimum; Fits(0) is not IsBelowMinimum.</summary>
-    public bool Fits(long bytes) => FreeBytes - bytes > MinimumFreeBytes;
+    public bool Fits(long bytes) => bytes >= 0 && FreeBytes - bytes > MinimumFreeBytes;
     public bool IsNearMinimum => !IsBelowMinimum && FreeBytes <= MinimumFreeBytes * 2;
     public long UsedBytes => TotalBytes - FreeBytes;
     public double UsedPercent => TotalBytes > 0 ? (double)UsedBytes / TotalBytes * 100 : 0;
