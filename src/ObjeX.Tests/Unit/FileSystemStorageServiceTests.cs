@@ -29,7 +29,7 @@ public class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task Stage_WithoutCommit_LeavesNothingBehind()
     {
-        await using (await _storage.StageAsync(Bucket, Key, new MemoryStream("staged bytes"u8.ToArray())))
+        await using (await _storage.StageAsync(Bucket, Key, new MemoryStream("staged bytes"u8.ToArray()), TestContext.Current.CancellationToken))
         {
             Assert.Equal(1, Count("*.tmp"));
             Assert.Equal(0, Count("*.blob"));
@@ -37,7 +37,7 @@ public class FileSystemStorageServiceTests : IDisposable
 
         Assert.Equal(0, Count("*.tmp"));
         Assert.Equal(0, Count("*.blob"));
-        Assert.False(await _storage.ExistsAsync(Bucket, Key));
+        Assert.False(await _storage.ExistsAsync(Bucket, Key, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -45,15 +45,15 @@ public class FileSystemStorageServiceTests : IDisposable
     {
         var content = "committed bytes"u8.ToArray();
 
-        await using var staged = await _storage.StageAsync(Bucket, Key, new MemoryStream(content));
+        await using var staged = await _storage.StageAsync(Bucket, Key, new MemoryStream(content), TestContext.Current.CancellationToken);
         Assert.Equal(content.Length, staged.Size);
 
-        var path = await staged.CommitAsync();
+        var path = await staged.CommitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, Count("*.tmp"));
         Assert.Equal(1, Count("*.blob"));
-        Assert.True(await _storage.ExistsAsync(Bucket, Key));
-        Assert.Equal(content, await File.ReadAllBytesAsync(path));
+        Assert.True(await _storage.ExistsAsync(Bucket, Key, TestContext.Current.CancellationToken));
+        Assert.Equal(content, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -62,12 +62,12 @@ public class FileSystemStorageServiceTests : IDisposable
     [InlineData("dir\\file", "dir/file")]
     public async Task DistinctKeys_NeverShareABlob(string keyA, string keyB)
     {
-        await _storage.StoreAsync(Bucket, keyB, new MemoryStream("victim"u8.ToArray()));
-        await _storage.StoreAsync(Bucket, keyA, new MemoryStream("attacker"u8.ToArray()));
+        await _storage.StoreAsync(Bucket, keyB, new MemoryStream("victim"u8.ToArray()), TestContext.Current.CancellationToken);
+        await _storage.StoreAsync(Bucket, keyA, new MemoryStream("attacker"u8.ToArray()), TestContext.Current.CancellationToken);
 
-        await using var victim = await _storage.RetrieveAsync(Bucket, keyB);
+        await using var victim = await _storage.RetrieveAsync(Bucket, keyB, TestContext.Current.CancellationToken);
         using var reader = new StreamReader(victim);
-        Assert.Equal("victim", await reader.ReadToEndAsync());
+        Assert.Equal("victim", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, Count("*.blob"));
     }
 }

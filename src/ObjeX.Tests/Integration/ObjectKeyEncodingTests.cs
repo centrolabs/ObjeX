@@ -41,10 +41,10 @@ public class ObjectKeyEncodingTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         var body = await UploadViaS3Async(key);
         var ui = await LoginAsAdminAsync();
 
-        var response = await ui.GetAsync(FileHelper.ObjectUrl("test-bucket", key, download: true));
+        var response = await ui.GetAsync(FileHelper.ObjectUrl("test-bucket", key, download: true), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(body, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(body, await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -54,8 +54,8 @@ public class ObjectKeyEncodingTests(ObjeXFactory factory) : IClassFixture<ObjeXF
         var ui = await LoginAsAdminAsync();
 
         // The browser (and HttpClient) never sends a fragment, so the server only ever sees "raw/report".
-        var raw = await ui.GetAsync("/api/objects/test-bucket/raw/report#final.pdf");
-        var encoded = await ui.GetAsync(FileHelper.ObjectUrl("test-bucket", "raw/report#final.pdf"));
+        var raw = await ui.GetAsync("/api/objects/test-bucket/raw/report#final.pdf", TestContext.Current.CancellationToken);
+        var encoded = await ui.GetAsync(FileHelper.ObjectUrl("test-bucket", "raw/report#final.pdf"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, raw.StatusCode);
         Assert.Equal(HttpStatusCode.OK, encoded.StatusCode);

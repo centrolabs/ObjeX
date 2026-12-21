@@ -27,7 +27,7 @@ public class PathTraversalTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         // Verify no blob files exist outside the base path
@@ -36,9 +36,9 @@ public class PathTraversalTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         // Download with the same key
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -53,16 +53,16 @@ public class PathTraversalTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{encodedKey}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         AssertAllBlobsWithinBasePath();
 
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{encodedKey}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -77,16 +77,16 @@ public class PathTraversalTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{encodedKey}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var putResponse = await _client.SendAsync(putRequest);
+        var putResponse = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
 
         AssertAllBlobsWithinBasePath();
 
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{encodedKey}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        Assert.Equal(content, await getResponse.Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class PathTraversalTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
             var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{encodedKey}");
             putRequest.Content = new ByteArrayContent(content);
             S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-            await _client.SendAsync(putRequest);
+            await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         }
 
         AssertAllBlobsWithinBasePath();

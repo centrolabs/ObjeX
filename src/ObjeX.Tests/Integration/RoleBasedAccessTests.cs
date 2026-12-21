@@ -22,14 +22,14 @@ public class RoleBasedAccessTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
             db.Buckets.Add(new Bucket { Name = ownBucket, OwnerId = userId });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         // User can see their own bucket
         var listRequest = new HttpRequestMessage(HttpMethod.Get, "/");
         S3RequestSigner.SignRequest(listRequest, accessKeyId, secretKey);
-        var listResponse = await _client.SendAsync(listRequest);
-        var xml = await listResponse.Content.ReadAsStringAsync();
+        var listResponse = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
+        var xml = await listResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains(ownBucket, xml);
 
         // User should NOT see admin's test-bucket in their list
@@ -45,7 +45,7 @@ public class RoleBasedAccessTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         // Try to HEAD admin's bucket — should fail (not owned by this user)
         var headRequest = new HttpRequestMessage(HttpMethod.Head, "/test-bucket");
         S3RequestSigner.SignRequest(headRequest, accessKeyId, secretKey);
-        var response = await _client.SendAsync(headRequest);
+        var response = await _client.SendAsync(headRequest, TestContext.Current.CancellationToken);
         // GetBucketAsync with ownerFilter returns null for non-owned → 404
         // (may also get 403 in some auth edge cases)
         Assert.True(
@@ -62,18 +62,18 @@ public class RoleBasedAccessTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         using (var scope = factory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-            if (!await db.Buckets.AnyAsync(b => b.Name == userBucket))
+            if (!await db.Buckets.AnyAsync(b => b.Name == userBucket, cancellationToken: TestContext.Current.CancellationToken))
             {
                 db.Buckets.Add(new Bucket { Name = userBucket, OwnerId = userId });
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             }
         }
 
         // Admin via S3 now sees all buckets (role claims added to SigV4 identity)
         var listRequest = new HttpRequestMessage(HttpMethod.Get, "/");
         S3RequestSigner.SignRequest(listRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var listResponse = await _client.SendAsync(listRequest);
-        var xml = await listResponse.Content.ReadAsStringAsync();
+        var listResponse = await _client.SendAsync(listRequest, TestContext.Current.CancellationToken);
+        var xml = await listResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("test-bucket", xml);
         Assert.Contains(userBucket, xml);

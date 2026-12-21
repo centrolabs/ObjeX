@@ -12,6 +12,7 @@
     <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="SQLite" Version="3.55.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

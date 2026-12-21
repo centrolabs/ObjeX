@@ -16,14 +16,14 @@ public class AuditLogTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
 
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}");
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(putRequest);
+        var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
         var entry = await db.AuditEntries
             .Where(e => e.BucketName == bucket)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(entry);
         Assert.Contains("Create", entry.Action, StringComparison.OrdinalIgnoreCase);
     }
@@ -38,14 +38,14 @@ public class AuditLogTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        var response = await _client.SendAsync(putRequest);
+        var response = await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
         var entry = await db.AuditEntries
             .Where(e => e.BucketName == bucket && e.Key == key)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(entry);
     }
 
@@ -60,12 +60,12 @@ public class AuditLogTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Delete
         var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}/{key}");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(deleteRequest);
+        var response = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         using var scope = factory.CreateScope();
@@ -73,7 +73,7 @@ public class AuditLogTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var entry = await db.AuditEntries
             .Where(e => e.BucketName == bucket && e.Key == key)
             .OrderByDescending(e => e.Timestamp)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(entry);
         Assert.Contains("Delete", entry.Action, StringComparison.OrdinalIgnoreCase);
     }
@@ -86,19 +86,19 @@ public class AuditLogTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         // Create
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}");
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Delete
         var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, $"/{bucket}");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(deleteRequest);
+        var response = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
         var entries = await db.AuditEntries
             .Where(e => e.BucketName == bucket)
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains(entries, e => e.Action.Contains("Delete", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -108,8 +108,8 @@ public class BucketStatsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         {
             var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
             db.BlobObjects.AddRange(keys.Select(k => new BlobObject { BucketName = bucket, Key = k, ETag = "e", Size = 1 }));
-            await db.SaveChangesAsync();
-            await scope.ServiceProvider.GetRequiredService<IMetadataService>().UpdateBucketStatsAsync(bucket);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IMetadataService>().UpdateBucketStatsAsync(bucket, TestContext.Current.CancellationToken);
         }
         Assert.Equal((1000L, 1000L), await StatsAsync(bucket));
 

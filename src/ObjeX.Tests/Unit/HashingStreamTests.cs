@@ -17,7 +17,7 @@ public class HashingStreamTests
 
         var buffer = new byte[4096];
         int totalRead = 0, bytesRead;
-        while ((bytesRead = await hashingStream.ReadAsync(buffer.AsMemory(totalRead))) > 0)
+        while ((bytesRead = await hashingStream.ReadAsync(buffer.AsMemory(totalRead), TestContext.Current.CancellationToken)) > 0)
             totalRead += bytesRead;
 
         Assert.Equal(content.Length, totalRead);
@@ -33,7 +33,7 @@ public class HashingStreamTests
         await using var hashingStream = new HashingStream(source);
 
         var buffer = new byte[16];
-        var read = await hashingStream.ReadAsync(buffer);
+        var read = await hashingStream.ReadAsync(buffer, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, read);
         Assert.Equal(expected, hashingStream.GetETag());
@@ -50,7 +50,7 @@ public class HashingStreamTests
         await using var hashingStream = new HashingStream(source);
 
         using var dest = new MemoryStream();
-        await hashingStream.CopyToAsync(dest);
+        await hashingStream.CopyToAsync(dest, TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, hashingStream.GetETag());
         Assert.Equal(content, dest.ToArray());

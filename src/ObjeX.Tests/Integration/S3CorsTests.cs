@@ -13,7 +13,7 @@ public class S3CorsTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         request.Headers.Add("Origin", "https://app.example");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
 
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());

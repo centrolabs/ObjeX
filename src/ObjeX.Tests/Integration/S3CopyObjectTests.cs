@@ -15,16 +15,16 @@ public class S3CopyObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var content = "copy me"u8.ToArray();
         var put = new HttpRequestMessage(HttpMethod.Put, $"/test-bucket/{key}.src") { Content = new ByteArrayContent(content) };
         S3RequestSigner.SignRequest(put, factory.AccessKeyId, factory.SecretAccessKey, content);
-        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(put, TestContext.Current.CancellationToken)).StatusCode);
 
         using var lowDisk = factory.WithWebHostBuilder(b => b.UseSetting("Storage:MinimumFreeDiskBytes", (long.MaxValue / 4).ToString()));
         var copy = new HttpRequestMessage(HttpMethod.Put, $"/test-bucket/{key}.dst");
         copy.Headers.TryAddWithoutValidation("x-amz-copy-source", $"/test-bucket/{key}.src");
         S3RequestSigner.SignRequest(copy, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await ObjeXFactory.CreateS3Client(lowDisk).SendAsync(copy);
+        var response = await ObjeXFactory.CreateS3Client(lowDisk).SendAsync(copy, TestContext.Current.CancellationToken);
 
         Assert.Equal((HttpStatusCode)507, response.StatusCode);
-        Assert.Contains("<Code>EntityTooLarge</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>EntityTooLarge</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -39,23 +39,23 @@ public class S3CopyObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{srcKey}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Copy within same bucket
         var copyRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{dstKey}");
         copyRequest.Headers.TryAddWithoutValidation("x-amz-copy-source", $"/{bucket}/{srcKey}");
         S3RequestSigner.SignRequest(copyRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var copyResponse = await _client.SendAsync(copyRequest);
+        var copyResponse = await _client.SendAsync(copyRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, copyResponse.StatusCode);
-        var copyXml = await copyResponse.Content.ReadAsStringAsync();
+        var copyXml = await copyResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("CopyObjectResult", copyXml);
 
         // Download the copy and verify content matches
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{bucket}/{dstKey}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -71,26 +71,26 @@ public class S3CopyObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         // Create destination bucket
         var createBucket = new HttpRequestMessage(HttpMethod.Put, $"/{dstBucket}");
         S3RequestSigner.SignRequest(createBucket, factory.AccessKeyId, factory.SecretAccessKey);
-        await _client.SendAsync(createBucket);
+        await _client.SendAsync(createBucket, TestContext.Current.CancellationToken);
 
         // Upload to source bucket
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{srcBucket}/{srcKey}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Copy to different bucket
         var copyRequest = new HttpRequestMessage(HttpMethod.Put, $"/{dstBucket}/{dstKey}");
         copyRequest.Headers.TryAddWithoutValidation("x-amz-copy-source", $"/{srcBucket}/{srcKey}");
         S3RequestSigner.SignRequest(copyRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var copyResponse = await _client.SendAsync(copyRequest);
+        var copyResponse = await _client.SendAsync(copyRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, copyResponse.StatusCode);
 
         // Download from destination and verify
         var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/{dstBucket}/{dstKey}");
         S3RequestSigner.SignRequest(getRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var getResponse = await _client.SendAsync(getRequest);
-        var downloaded = await getResponse.Content.ReadAsByteArrayAsync();
+        var getResponse = await _client.SendAsync(getRequest, TestContext.Current.CancellationToken);
+        var downloaded = await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
         Assert.Equal(content, downloaded);
     }
 
@@ -101,7 +101,7 @@ public class S3CopyObjectTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var copyRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/copy-target.txt");
         copyRequest.Headers.TryAddWithoutValidation("x-amz-copy-source", $"/{bucket}/does-not-exist.txt");
         S3RequestSigner.SignRequest(copyRequest, factory.AccessKeyId, factory.SecretAccessKey);
-        var response = await _client.SendAsync(copyRequest);
+        var response = await _client.SendAsync(copyRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }

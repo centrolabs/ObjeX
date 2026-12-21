@@ -52,7 +52,7 @@ public class PresignedExpiryTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         var response = await GetPresignedAsync(expiresSeconds);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("AuthorizationQueryParametersError", await response.Content.ReadAsStringAsync());
+        Assert.Contains("AuthorizationQueryParametersError", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class PresignedExpiryTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
         {
             var tooLong = await GetPresignedAsync(3600);
             Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
-            Assert.Contains("AuthorizationQueryParametersError", await tooLong.Content.ReadAsStringAsync());
+            Assert.Contains("AuthorizationQueryParametersError", await tooLong.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
             var withinLimit = await GetPresignedAsync(30);
             Assert.Equal(HttpStatusCode.OK, withinLimit.StatusCode);

@@ -122,15 +122,15 @@ public class StorageQuotaServiceTests(ObjeXFactory factory) : IClassFixture<Obje
             firstInside.SetResult();
             await releaseFirst.Task;
             await SaveObjectAsync("write-gate-b0", "first.bin", 600);
-        });
+        }, TestContext.Current.CancellationToken);
         await firstInside.Task;
         var second = Quota.WriteWithinQuotaAsync("write-gate-b0", "second.bin", 600, () =>
         {
             secondWrote = true;
             return Task.CompletedTask;
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.False(second.IsCompleted);
 
         releaseFirst.SetResult();
@@ -145,10 +145,10 @@ public class StorageQuotaServiceTests(ObjeXFactory factory) : IClassFixture<Obje
         await CreateUserAsync("write-unlimited", "Manager", null, 0);
         var releaseFirst = new TaskCompletionSource();
 
-        var first = Quota.WriteWithinQuotaAsync("write-unlimited-b0", "first.bin", 600, () => releaseFirst.Task);
-        var second = Quota.WriteWithinQuotaAsync("write-unlimited-b0", "second.bin", 600, () => Task.CompletedTask);
+        var first = Quota.WriteWithinQuotaAsync("write-unlimited-b0", "first.bin", 600, () => releaseFirst.Task, TestContext.Current.CancellationToken);
+        var second = Quota.WriteWithinQuotaAsync("write-unlimited-b0", "second.bin", 600, () => Task.CompletedTask, TestContext.Current.CancellationToken);
 
-        Assert.Null(await second.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(await second.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         releaseFirst.SetResult();
         Assert.Null(await first);
     }
@@ -166,15 +166,15 @@ public class StorageQuotaServiceTests(ObjeXFactory factory) : IClassFixture<Obje
         {
             firstInside.SetResult();
             await releaseFirst.Task;
-        });
+        }, TestContext.Current.CancellationToken);
         await firstInside.Task;
         var second = Quota.WriteWithinQuotaAsync("write-same-key-b0", "same.bin", 600, () =>
         {
             secondWrote = true;
             return Task.CompletedTask;
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.False(secondWrote);
 
         releaseFirst.SetResult();
@@ -193,7 +193,7 @@ public class StorageQuotaServiceTests(ObjeXFactory factory) : IClassFixture<Obje
         {
             wrote = true;
             return Task.CompletedTask;
-        });
+        }, TestContext.Current.CancellationToken);
 
         Assert.Equal(new QuotaExceeded(1001, 1000), exceeded);
         Assert.False(wrote);

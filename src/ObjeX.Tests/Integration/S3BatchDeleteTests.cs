@@ -31,7 +31,7 @@ public class S3BatchDeleteTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
             var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{key}");
             putRequest.Content = new ByteArrayContent(content);
             S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-            await _client.SendAsync(putRequest);
+            await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
         }
 
         // Batch delete
@@ -45,10 +45,10 @@ public class S3BatchDeleteTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         deleteRequest.Content = new ByteArrayContent(body);
         deleteRequest.Content.Headers.ContentType = new("application/xml");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey, body);
-        var deleteResponse = await _client.SendAsync(deleteRequest);
+        var deleteResponse = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
 
-        var responseXml = await deleteResponse.Content.ReadAsStringAsync();
+        var responseXml = await deleteResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("DeleteResult", responseXml);
         foreach (var key in keys)
             Assert.Contains(key, responseXml);
@@ -58,7 +58,7 @@ public class S3BatchDeleteTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         {
             var headRequest = new HttpRequestMessage(HttpMethod.Head, $"/{bucket}/{key}");
             S3RequestSigner.SignRequest(headRequest, factory.AccessKeyId, factory.SecretAccessKey);
-            var headResponse = await _client.SendAsync(headRequest);
+            var headResponse = await _client.SendAsync(headRequest, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.NotFound, headResponse.StatusCode);
         }
 
@@ -78,7 +78,7 @@ public class S3BatchDeleteTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var putRequest = new HttpRequestMessage(HttpMethod.Put, $"/{bucket}/{existingKey}");
         putRequest.Content = new ByteArrayContent(content);
         S3RequestSigner.SignRequest(putRequest, factory.AccessKeyId, factory.SecretAccessKey, content);
-        await _client.SendAsync(putRequest);
+        await _client.SendAsync(putRequest, TestContext.Current.CancellationToken);
 
         // Batch delete both (one exists, one doesn't)
         var deleteXml = $"<Delete><Object><Key>{existingKey}</Key></Object><Object><Key>{nonExistentKey}</Key></Object></Delete>";
@@ -87,7 +87,7 @@ public class S3BatchDeleteTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         deleteRequest.Content = new ByteArrayContent(body);
         deleteRequest.Content.Headers.ContentType = new("application/xml");
         S3RequestSigner.SignRequest(deleteRequest, factory.AccessKeyId, factory.SecretAccessKey, body);
-        var response = await _client.SendAsync(deleteRequest);
+        var response = await _client.SendAsync(deleteRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

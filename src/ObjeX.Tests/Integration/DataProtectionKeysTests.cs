@@ -18,8 +18,8 @@ public class DataProtectionKeysTests(ObjeXFactory factory) : IClassFixture<ObjeX
         var token = factory.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose).Protect("session");
 
         // A developer machine has a user profile that would hold the keys too; the container has none.
-        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ObjeXDbContext>>().CreateDbContextAsync())
-            Assert.NotEmpty(await db.DataProtectionKeys.ToListAsync());
+        await using (var db = await factory.Services.GetRequiredService<IDbContextFactory<ObjeXDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
+            Assert.NotEmpty(await db.DataProtectionKeys.ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         using var restarted = factory.Restart();
         var restored = restarted.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose).Unprotect(token);

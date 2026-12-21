@@ -19,10 +19,10 @@ public class S3PipelineTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         request.Headers.Host = "s3.example.com";
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
 
-        var response = await _s3.SendAsync(request);
+        var response = await _s3.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("LocationConstraint", await response.Content.ReadAsStringAsync());
+        Assert.Contains("LocationConstraint", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class S3PipelineTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var request = new HttpRequestMessage(HttpMethod.Head, "/no-such-bucket-xyz");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
 
-        var response = await _s3.SendAsync(request);
+        var response = await _s3.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Null(response.Headers.Location);
@@ -45,11 +45,11 @@ public class S3PipelineTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var request = new HttpRequestMessage(HttpMethod.Get, "/health");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
 
-        var response = await _s3.SendAsync(request);
+        var response = await _s3.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("NoSuchBucket", await response.Content.ReadAsStringAsync());
+        Assert.Contains("NoSuchBucket", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class S3PipelineTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         var request = new HttpRequestMessage(HttpMethod.Get, "/test-bucket?location");
         S3RequestSigner.SignRequest(request, factory.AccessKeyId, factory.SecretAccessKey);
 
-        var response = await ui.SendAsync(request);
+        var response = await ui.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
         Assert.NotEqual("application/xml", response.Content.Headers.ContentType?.MediaType);
@@ -68,7 +68,7 @@ public class S3PipelineTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
     [Fact]
     public async Task UnsignedRequest_OnS3Port_GetsS3Error_NotLoginRedirect()
     {
-        var response = await _s3.GetAsync("/test-bucket");
+        var response = await _s3.GetAsync("/test-bucket", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);

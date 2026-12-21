@@ -72,18 +72,18 @@ public class ObjectDeleteOrderTests(ObjectDeleteOrderTests.Factory factory) : IC
             committed.SetResult();
             await release.Task;
             await metadata.SaveObjectAsync(new BlobObject { BucketName = "del-during-put", Key = "a.txt", Size = 3, ETag = "e", StoragePath = storagePath });
-        });
+        }, TestContext.Current.CancellationToken);
         await committed.Task;
         var delete = SendAsync(HttpMethod.Delete, "/del-during-put/a.txt");
 
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.False(delete.IsCompleted);
 
         release.SetResult();
         await overwrite;
         Assert.Equal(HttpStatusCode.NoContent, (await delete).StatusCode);
-        Assert.Null(await metadata.GetObjectAsync("del-during-put", "a.txt"));
-        Assert.False(await storage.ExistsAsync("del-during-put", "a.txt"));
+        Assert.Null(await metadata.GetObjectAsync("del-during-put", "a.txt", TestContext.Current.CancellationToken));
+        Assert.False(await storage.ExistsAsync("del-during-put", "a.txt", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class ObjectDeleteOrderTests(ObjectDeleteOrderTests.Factory factory) : IC
 
         var get = await SendAsync(HttpMethod.Get, "/del-order-meta/a.txt");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class ObjectDeleteOrderTests(ObjectDeleteOrderTests.Factory factory) : IC
         try
         {
             var batch = await SendAsync(HttpMethod.Post, "/del-order-batch?delete", xml);
-            Assert.Contains("<Error>", await batch.Content.ReadAsStringAsync());
+            Assert.Contains("<Error>", await batch.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -128,7 +128,7 @@ public class ObjectDeleteOrderTests(ObjectDeleteOrderTests.Factory factory) : IC
 
         var get = await SendAsync(HttpMethod.Get, "/del-order-batch/b.txt");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(content, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

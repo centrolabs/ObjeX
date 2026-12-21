@@ -31,10 +31,10 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     [Fact]
     public async Task Save_StoresTheSchedule_AndHangfireRunsItInItsTimeZone()
     {
-        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "30 2 * * 1", "Europe/Zurich"), await AdminIdAsync());
+        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "30 2 * * 1", "Europe/Zurich"), await AdminIdAsync(), TestContext.Current.CancellationToken);
 
         await using var db = await DbAsync();
-        var row = await db.JobSchedules.SingleAsync(s => s.JobId == "verify-blob-integrity");
+        var row = await db.JobSchedules.SingleAsync(s => s.JobId == "verify-blob-integrity", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("30 2 * * 1", "Europe/Zurich", true), (row.Cron, row.TimeZone, row.Enabled));
 
         var job = Hangfire("verify-blob-integrity");
@@ -45,10 +45,10 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     [Fact]
     public async Task Save_WritesAnAuditEntryWithTheOldAndTheNewSchedule()
     {
-        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-orphaned-blobs", true, "0 1 * * *", "UTC"), await AdminIdAsync());
+        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-orphaned-blobs", true, "0 1 * * *", "UTC"), await AdminIdAsync(), TestContext.Current.CancellationToken);
 
         await using var db = await DbAsync();
-        var entry = await db.AuditEntries.OrderByDescending(e => e.Id).FirstAsync(e => e.Action == "UpdateJobSchedule");
+        var entry = await db.AuditEntries.OrderByDescending(e => e.Id).FirstAsync(e => e.Action == "UpdateJobSchedule", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("cleanup-orphaned-blobs: 0 3 * * 0 UTC, enabled, grace 60 minutes → 0 1 * * * UTC, enabled, grace 60 minutes", entry.Details);
     }
 
@@ -60,27 +60,27 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
         var before = Hangfire("cleanup-abandoned-multipart").Cron;
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, cron, timeZone), "unused"));
+            Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, cron, timeZone), "unused", TestContext.Current.CancellationToken));
 
         await using var db = await DbAsync();
-        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "cleanup-abandoned-multipart"));
+        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "cleanup-abandoned-multipart", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(before, Hangfire("cleanup-abandoned-multipart").Cron);
     }
 
     [Fact]
     public async Task Save_RejectsAnUnknownJob()
         => await Assert.ThrowsAsync<ArgumentException>(() =>
-            Scheduler.SaveAsync(new JobScheduleChange("no-such-job", true, "0 4 * * 0", "UTC"), "unused"));
+            Scheduler.SaveAsync(new JobScheduleChange("no-such-job", true, "0 4 * * 0", "UTC"), "unused", TestContext.Current.CancellationToken));
 
     [Fact]
     public async Task Disabling_KeepsTheJobInHangfireWithoutANextRun_AndEnablingSchedulesItAgain()
     {
         var admin = await AdminIdAsync();
 
-        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", false, "0 4 * * 0", "UTC"), admin);
+        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", false, "0 4 * * 0", "UTC"), admin, TestContext.Current.CancellationToken);
         Assert.Null(Hangfire("verify-blob-integrity").NextExecution);
 
-        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "0 4 * * 0", "UTC"), admin);
+        await Scheduler.SaveAsync(new JobScheduleChange("verify-blob-integrity", true, "0 4 * * 0", "UTC"), admin, TestContext.Current.CancellationToken);
         Assert.Equal("0 4 * * 0", Hangfire("verify-blob-integrity").Cron);
         Assert.NotNull(Hangfire("verify-blob-integrity").NextExecution);
     }
@@ -89,14 +89,14 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     public async Task Reset_RemovesTheStoredSchedule_AndRestoresTheDefaultInUtc()
     {
         var admin = await AdminIdAsync();
-        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-orphaned-blobs", false, "0 2 * * *", "Europe/Zurich", 30), admin);
+        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-orphaned-blobs", false, "0 2 * * *", "Europe/Zurich", 30), admin, TestContext.Current.CancellationToken);
 
-        await Scheduler.ResetAsync("cleanup-orphaned-blobs", admin);
+        await Scheduler.ResetAsync("cleanup-orphaned-blobs", admin, TestContext.Current.CancellationToken);
 
         await using var db = await DbAsync();
-        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "cleanup-orphaned-blobs"));
-        Assert.Null((await db.SystemSettings.SingleAsync()).OrphanGraceMinutes);
-        var entry = await db.AuditEntries.OrderByDescending(e => e.Id).FirstAsync();
+        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == "cleanup-orphaned-blobs", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Null((await db.SystemSettings.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).OrphanGraceMinutes);
+        var entry = await db.AuditEntries.OrderByDescending(e => e.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("ResetJobSchedule", "cleanup-orphaned-blobs: 0 2 * * * Europe/Zurich, disabled, grace 30 minutes → 0 3 * * 0 UTC, enabled, grace 60 minutes"), (entry.Action, entry.Details));
 
         var job = Hangfire("cleanup-orphaned-blobs");
@@ -108,13 +108,13 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     {
         var admin = await AdminIdAsync();
 
-        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, "0 5 * * 0", "UTC", 14), admin);
+        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, "0 5 * * 0", "UTC", 14), admin, TestContext.Current.CancellationToken);
         await using (var db = await DbAsync())
-            Assert.Equal(14, (await db.SystemSettings.SingleAsync()).AbandonedMultipartDays);
+            Assert.Equal(14, (await db.SystemSettings.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).AbandonedMultipartDays);
 
-        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, "0 5 * * 0", "UTC", 7), admin);
+        await Scheduler.SaveAsync(new JobScheduleChange("cleanup-abandoned-multipart", true, "0 5 * * 0", "UTC", 7), admin, TestContext.Current.CancellationToken);
         await using (var db = await DbAsync())
-            Assert.Null((await db.SystemSettings.SingleAsync()).AbandonedMultipartDays);
+            Assert.Null((await db.SystemSettings.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).AbandonedMultipartDays);
     }
 
     [Theory]
@@ -126,11 +126,11 @@ public class JobSchedulerTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
     public async Task Save_RejectsAParameterOutOfRangeOrForAJobWithoutOne_AndStoresNothing(string jobId, int parameter)
     {
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            Scheduler.SaveAsync(new JobScheduleChange(jobId, true, "7 4 * * 0", "UTC", parameter), "unused"));
+            Scheduler.SaveAsync(new JobScheduleChange(jobId, true, "7 4 * * 0", "UTC", parameter), "unused", TestContext.Current.CancellationToken));
 
         await using var db = await DbAsync();
-        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == jobId && s.Cron == "7 4 * * 0"));
-        var settings = await db.SystemSettings.SingleAsync();
+        Assert.False(await db.JobSchedules.AnyAsync(s => s.JobId == jobId && s.Cron == "7 4 * * 0", cancellationToken: TestContext.Current.CancellationToken));
+        var settings = await db.SystemSettings.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotEqual(parameter, settings.OrphanGraceMinutes);
         Assert.NotEqual(parameter, settings.AbandonedMultipartDays);
     }

@@ -35,7 +35,7 @@ public class MultipartRestartTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
 
         var init = await SendAsync(HttpMethod.Post, $"/test-bucket/{key}?uploads");
         Assert.Equal(HttpStatusCode.OK, init.StatusCode);
-        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
+        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
 
         var put = await SendAsync(HttpMethod.Put, $"/test-bucket/{key}?partNumber=1&uploadId={uploadId}", part);
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -56,6 +56,6 @@ public class MultipartRestartTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
 
         var get = await SendAsync(HttpMethod.Get, $"/test-bucket/{key}");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal(part, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(part, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 }

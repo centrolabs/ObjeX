@@ -19,22 +19,22 @@ public class MetadataScopeTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync();
+        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         var metadata = scope.ServiceProvider.GetRequiredService<IMetadataService>();
         BlobObject Object(string key, int size) => new() { BucketName = "scope-src", Key = key, ETag = "e", Size = size, StoragePath = "p" };
 
-        await metadata.CreateBucketAsync(new Bucket { Name = "scope-src", OwnerId = owner }, owner);
-        await metadata.SaveObjectAsync(Object("a", 10), owner);
-        await metadata.SaveObjectAsync(Object("a", 25), owner);
-        await metadata.SaveObjectAsync(Object("b", 7), owner);
-        await metadata.DeleteObjectAsync("scope-src", "b", owner);
-        await metadata.CreateBucketAsync(new Bucket { Name = "scope-new", OwnerId = owner }, owner);
+        await metadata.CreateBucketAsync(new Bucket { Name = "scope-src", OwnerId = owner }, owner, TestContext.Current.CancellationToken);
+        await metadata.SaveObjectAsync(Object("a", 10), owner, TestContext.Current.CancellationToken);
+        await metadata.SaveObjectAsync(Object("a", 25), owner, TestContext.Current.CancellationToken);
+        await metadata.SaveObjectAsync(Object("b", 7), owner, TestContext.Current.CancellationToken);
+        await metadata.DeleteObjectAsync("scope-src", "b", owner, TestContext.Current.CancellationToken);
+        await metadata.CreateBucketAsync(new Bucket { Name = "scope-new", OwnerId = owner }, owner, TestContext.Current.CancellationToken);
 
-        var bucket = await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "scope-src");
+        var bucket = await db.Buckets.AsNoTracking().SingleAsync(b => b.Name == "scope-src", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, bucket.ObjectCount);
         Assert.Equal(25, bucket.TotalSize);
-        Assert.Equal(25, (await metadata.GetObjectAsync("scope-src", "a"))!.Size);
-        Assert.True(await metadata.ExistsBucketAsync("scope-new"));
+        Assert.Equal(25, (await metadata.GetObjectAsync("scope-src", "a", TestContext.Current.CancellationToken))!.Size);
+        Assert.True(await metadata.ExistsBucketAsync("scope-new", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -42,22 +42,22 @@ public class MetadataScopeTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         using var circuit = factory.CreateScope();
         var db = circuit.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync();
+        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ui = circuit.ServiceProvider.GetRequiredService<IMetadataService>();
         BlobObject Object(int size, string etag) => new() { BucketName = "stale-b", Key = "a", ETag = etag, Size = size, StoragePath = "p" };
 
-        await ui.CreateBucketAsync(new Bucket { Name = "stale-b", OwnerId = owner }, owner);
-        await ui.SaveObjectAsync(Object(10, "e1"), owner);
+        await ui.CreateBucketAsync(new Bucket { Name = "stale-b", OwnerId = owner }, owner, TestContext.Current.CancellationToken);
+        await ui.SaveObjectAsync(Object(10, "e1"), owner, TestContext.Current.CancellationToken);
 
         using (var s3 = factory.CreateScope())
-            await s3.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(Object(20, "e2"), owner);
+            await s3.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(Object(20, "e2"), owner, TestContext.Current.CancellationToken);
 
-        await ui.SaveObjectAsync(Object(10, "e1"), owner);
+        await ui.SaveObjectAsync(Object(10, "e1"), owner, TestContext.Current.CancellationToken);
 
         using var check = factory.CreateScope();
         var cdb = check.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        var row = await cdb.BlobObjects.AsNoTracking().SingleAsync(o => o.BucketName == "stale-b" && o.Key == "a");
-        var bucket = await cdb.Buckets.AsNoTracking().SingleAsync(b => b.Name == "stale-b");
+        var row = await cdb.BlobObjects.AsNoTracking().SingleAsync(o => o.BucketName == "stale-b" && o.Key == "a", cancellationToken: TestContext.Current.CancellationToken);
+        var bucket = await cdb.Buckets.AsNoTracking().SingleAsync(b => b.Name == "stale-b", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(("e1", 10L, 10L), (row.ETag, row.Size, bucket.TotalSize));
     }
 
@@ -66,20 +66,20 @@ public class MetadataScopeTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
     {
         using var circuit = factory.CreateScope();
         var db = circuit.ServiceProvider.GetRequiredService<ObjeXDbContext>();
-        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync();
+        var owner = await db.Users.AsNoTracking().Select(u => u.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         var ui = circuit.ServiceProvider.GetRequiredService<IMetadataService>();
         BlobObject Object(int size) => new() { BucketName = "drift-b", Key = "a", ETag = "e", Size = size, StoragePath = "p" };
 
-        await ui.CreateBucketAsync(new Bucket { Name = "drift-b", OwnerId = owner }, owner);
-        await ui.SaveObjectAsync(Object(10), owner);
+        await ui.CreateBucketAsync(new Bucket { Name = "drift-b", OwnerId = owner }, owner, TestContext.Current.CancellationToken);
+        await ui.SaveObjectAsync(Object(10), owner, TestContext.Current.CancellationToken);
 
         using (var s3 = factory.CreateScope())
-            await s3.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(Object(30), owner);
+            await s3.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(Object(30), owner, TestContext.Current.CancellationToken);
 
-        await ui.DeleteObjectsAsync("drift-b", ["a"], owner);
+        await ui.DeleteObjectsAsync("drift-b", ["a"], owner, TestContext.Current.CancellationToken);
 
         using var check = factory.CreateScope();
-        var bucket = await check.ServiceProvider.GetRequiredService<ObjeXDbContext>().Buckets.AsNoTracking().SingleAsync(b => b.Name == "drift-b");
+        var bucket = await check.ServiceProvider.GetRequiredService<ObjeXDbContext>().Buckets.AsNoTracking().SingleAsync(b => b.Name == "drift-b", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((0L, 0L), (bucket.ObjectCount, bucket.TotalSize));
     }
 }

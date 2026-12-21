@@ -67,7 +67,7 @@ public class RememberMeTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory>
         List<KeyValuePair<string, string>> fields = [new("login", "remember-choice"), new("password", Password)];
         if (rememberMe) fields.Add(new("rememberMe", "true"));
 
-        var response = await client.PostAsync("/account/login", new FormUrlEncodedContent(fields));
+        var response = await client.PostAsync("/account/login", new FormUrlEncodedContent(fields), TestContext.Current.CancellationToken);
 
         var cookies = SetCookieHeaderValue.ParseList(response.Headers.GetValues(HeaderNames.SetCookie).ToList());
         var choice = Assert.Single(cookies, c => c.Name == "objex-remember");

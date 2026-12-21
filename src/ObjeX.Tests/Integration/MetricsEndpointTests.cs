@@ -31,10 +31,10 @@ public class MetricsEndpointTests(MetricsEndpointTests.OpenFactory open, Metrics
     [Fact]
     public async Task WithoutToken_MetricsAreOpen()
     {
-        var response = await open.CreateClient().GetAsync("/metrics");
+        var response = await open.CreateClient().GetAsync("/metrics", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("objex_storage_bytes", await response.Content.ReadAsStringAsync());
+        Assert.Contains("objex_storage_bytes", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -47,10 +47,10 @@ public class MetricsEndpointTests(MetricsEndpointTests.OpenFactory open, Metrics
         // Routing tolerates a trailing slash and ignores case, so the token check must too.
         var client = token.CreateClient(new() { AllowAutoRedirect = false });
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path, TestContext.Current.CancellationToken)).StatusCode);
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "wrong");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Theory]
@@ -61,9 +61,9 @@ public class MetricsEndpointTests(MetricsEndpointTests.OpenFactory open, Metrics
         var client = token.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "scrape-secret");
 
-        var response = await client.GetAsync(path);
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("objex_storage_bytes", await response.Content.ReadAsStringAsync());
+        Assert.Contains("objex_storage_bytes", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 }

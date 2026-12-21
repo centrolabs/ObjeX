@@ -64,7 +64,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Put, $"/{bucket}/foo?{subresource}", "<AccessControlPolicy/>");
 
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync());
+        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}/foo?{subresource}");
 
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        Assert.Contains("<Code>NotImplemented</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>NotImplemented</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var bucket = await NewBucketAsync();
         await SendAsync(HttpMethod.Put, $"/{bucket}/asdf/", "bar");
 
-        var xml = await (await SendAsync(HttpMethod.Get, $"/{bucket}{query}")).Content.ReadAsStringAsync();
+        var xml = await (await SendAsync(HttpMethod.Get, $"/{bucket}{query}")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("<Key>asdf/</Key>", xml);
     }
@@ -134,7 +134,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         await SendAsync(HttpMethod.Put, $"/{bucket}/foo", "bar");
 
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}?versions");
-        var xml = await response.Content.ReadAsStringAsync();
+        var xml = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("<ListVersionsResult", xml);
@@ -151,7 +151,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}?versioning");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("<VersioningConfiguration", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<VersioningConfiguration", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}/foo", configure: r => r.Headers.TryAddWithoutValidation("If-Match", "\"ABCORZ\""));
 
         Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
-        Assert.Contains("<Code>PreconditionFailed</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>PreconditionFailed</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}/foo", configure: r => r.Headers.TryAddWithoutValidation("Range", "bytes=40-50"));
 
         Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, response.StatusCode);
-        Assert.Contains("<Code>InvalidRange</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>InvalidRange</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/{bucket}/foo?download=abc");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("<Code>InvalidArgument</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>InvalidArgument</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -213,10 +213,10 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         var get = await SendAsync(HttpMethod.Get, $"/{bucket}/{path}");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal("bar", await get.Content.ReadAsStringAsync());
+        Assert.Equal("bar", await get.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var list = await SendAsync(HttpMethod.Get, $"/{bucket}?list-type=2&prefix=emoji-%F0%9F%98%80");
-        Assert.Contains("<Key>emoji-😀.txt</Key>", await list.Content.ReadAsStringAsync());
+        Assert.Contains("<Key>emoji-😀.txt</Key>", await list.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var second = await SendAsync(HttpMethod.Post, $"/{bucket}/mp?uploadId={uploadId}", completeXml);
 
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
+        Assert.Equal(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     private async Task<string> PutAsync(string bucket, string key, string body) =>
@@ -323,7 +323,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Put, $"/{bucket}/foo", "new", r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"));
 
         Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
-        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync());
+        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/{bucket}/new", "x", r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"))).StatusCode);
     }
 
@@ -348,7 +348,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Post, $"/{bucket}/mp?uploadId={uploadId}", completeXml, r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"));
 
         Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
-        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/mp")).Content.ReadAsStringAsync());
+        Assert.Equal("original", await (await SendAsync(HttpMethod.Get, $"/{bucket}/mp")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -394,12 +394,12 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         var copy = await UploadPartCopyAsync(bucket, uploadId, "src", range);
         Assert.Equal(HttpStatusCode.OK, copy.StatusCode);
-        var etag = System.Xml.Linq.XDocument.Parse(await copy.Content.ReadAsStringAsync()).Descendants().Single(e => e.Name.LocalName == "ETag").Value;
+        var etag = System.Xml.Linq.XDocument.Parse(await copy.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Descendants().Single(e => e.Name.LocalName == "ETag").Value;
 
         var complete = await SendAsync(HttpMethod.Post, $"/{bucket}/dst?uploadId={uploadId}",
             $"<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{etag}</ETag></Part></CompleteMultipartUpload>");
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
-        Assert.Equal(expected, await (await SendAsync(HttpMethod.Get, $"/{bucket}/dst")).Content.ReadAsStringAsync());
+        Assert.Equal(expected, await (await SendAsync(HttpMethod.Get, $"/{bucket}/dst")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -417,7 +417,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await UploadPartCopyAsync(bucket, uploadId, "src", range);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains($"<Code>{code}</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains($"<Code>{code}</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -429,7 +429,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         var requestId = Assert.Single(response.Headers.GetValues("x-amz-request-id"));
         Assert.False(string.IsNullOrEmpty(requestId));
-        Assert.Contains($"<RequestId>{requestId}</RequestId>", await response.Content.ReadAsStringAsync());
+        Assert.Contains($"<RequestId>{requestId}</RequestId>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -438,7 +438,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Get, $"/nope-{Guid.NewGuid():N}"[..20] + "/foo");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Contains("<Code>NoSuchBucket</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>NoSuchBucket</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -457,9 +457,9 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         foreach (var name in new[] { $"{prefix}-a", $"{prefix}-b" })
             await SendAsync(HttpMethod.Put, $"/{name}");
 
-        var first = System.Xml.Linq.XElement.Parse(await (await SendAsync(HttpMethod.Get, $"/?prefix={prefix}&max-buckets=1")).Content.ReadAsStringAsync());
+        var first = System.Xml.Linq.XElement.Parse(await (await SendAsync(HttpMethod.Get, $"/?prefix={prefix}&max-buckets=1")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var token = first.Descendants().SingleOrDefault(e => e.Name.LocalName == "ContinuationToken")?.Value;
-        var second = System.Xml.Linq.XElement.Parse(await (await SendAsync(HttpMethod.Get, $"/?prefix={prefix}&max-buckets=1&continuation-token={Uri.EscapeDataString(token!)}")).Content.ReadAsStringAsync());
+        var second = System.Xml.Linq.XElement.Parse(await (await SendAsync(HttpMethod.Get, $"/?prefix={prefix}&max-buckets=1&continuation-token={Uri.EscapeDataString(token!)}")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         static string[] Names(System.Xml.Linq.XElement root) => root.Descendants().Where(e => e.Name.LocalName == "Name").Select(e => e.Value).ToArray();
         Assert.Equal([$"{prefix}-a"], Names(first));
@@ -479,7 +479,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         var other = await SendAsAsync(await OtherUserAsync(), HttpMethod.Put, $"/{bucket}");
         Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
-        Assert.Contains("<Code>BucketAlreadyExists</Code>", await other.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>BucketAlreadyExists</Code>", await other.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -489,7 +489,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
 
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/{bucket}/file%2525.txt", "bar")).StatusCode);
 
-        var xml = await (await SendAsync(HttpMethod.Get, $"/{bucket}")).Content.ReadAsStringAsync();
+        var xml = await (await SendAsync(HttpMethod.Get, $"/{bucket}")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("<Key>file%25.txt</Key>", xml);
     }
 
@@ -502,7 +502,7 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         var response = await SendAsync(HttpMethod.Put, $"/{bucket}/foo", configure: r => r.Headers.Add("x-amz-copy-source", $"{bucket}/foo"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("<Code>InvalidRequest</Code>", await response.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>InvalidRequest</Code>", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -521,6 +521,6 @@ public class S3ConformanceTests(ObjeXFactory factory) : IClassFixture<ObjeXFacto
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var head = await SendAsync(HttpMethod.Head, $"/{bucket}/foo");
         Assert.Equal("bar", head.Headers.GetValues("x-amz-meta-foo").Single());
-        Assert.Equal("bar", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync());
+        Assert.Equal("bar", await (await SendAsync(HttpMethod.Get, $"/{bucket}/foo")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 }

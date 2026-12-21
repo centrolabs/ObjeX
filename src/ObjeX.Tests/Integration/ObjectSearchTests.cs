@@ -245,7 +245,7 @@ public class ObjectSearchTests(ObjeXFactory factory) : IClassFixture<ObjeXFactor
 
         using var scope = factory.CreateScope();
         var hits = await scope.ServiceProvider.GetRequiredService<IMetadataService>()
-            .SearchAllObjectsAsync(ownerId, "quoll", 100, bestFirst: true);
+            .SearchAllObjectsAsync(ownerId, "quoll", 100, bestFirst: true, ctk: TestContext.Current.CancellationToken);
 
         Assert.Equal(["x/my-quoll.txt"], hits.Select(o => o.Key));
     }

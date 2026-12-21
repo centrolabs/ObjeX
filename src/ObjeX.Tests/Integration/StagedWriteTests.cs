@@ -45,11 +45,11 @@ public class StagedWriteTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var rejected = await SendAsync(HttpMethod.Put, $"/{Bucket}/{key}", "a replacement body"u8.ToArray(),
             Md5Base64("a completely different payload"u8.ToArray()));
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-        Assert.Contains("<Code>BadDigest</Code>", await rejected.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>BadDigest</Code>", await rejected.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var get = await SendAsync(HttpMethod.Get, $"/{Bucket}/{key}");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal(first, await get.Content.ReadAsByteArrayAsync());
+        Assert.Equal(first, await get.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal(Md5Hex(first), get.Headers.ETag?.Tag.Trim('"'));
     }
 
@@ -60,7 +60,7 @@ public class StagedWriteTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var first = "the part that was stored first"u8.ToArray();
 
         var init = await SendAsync(HttpMethod.Post, $"/{Bucket}/{key}?uploads");
-        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
+        var uploadId = Regex.Match(await init.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "<UploadId>([^<]+)</UploadId>").Groups[1].Value;
         Assert.NotEmpty(uploadId);
 
         var stored = await SendAsync(HttpMethod.Put, $"/{Bucket}/{key}?partNumber=1&uploadId={uploadId}", first, Md5Base64(first));
@@ -69,11 +69,11 @@ public class StagedWriteTests(ObjeXFactory factory) : IClassFixture<ObjeXFactory
         var rejected = await SendAsync(HttpMethod.Put, $"/{Bucket}/{key}?partNumber=1&uploadId={uploadId}",
             "a replacement part"u8.ToArray(), Md5Base64("a completely different part"u8.ToArray()));
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-        Assert.Contains("<Code>BadDigest</Code>", await rejected.Content.ReadAsStringAsync());
+        Assert.Contains("<Code>BadDigest</Code>", await rejected.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var list = await SendAsync(HttpMethod.Get, $"/{Bucket}/{key}?uploadId={uploadId}");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var body = await list.Content.ReadAsStringAsync();
+        var body = await list.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains($"<ETag>&quot;{Md5Hex(first)}&quot;</ETag>", body);
         Assert.Contains($"<Size>{first.Length}</Size>", body);
     }

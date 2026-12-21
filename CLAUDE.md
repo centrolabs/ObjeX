@@ -35,7 +35,7 @@ src/
 │   ├── Options/         # S3Options (PublicUrl), DefaultAdminOptions — here, not in Api, because Web needs them and cannot reference Api
 │   └── Storage/         # FileSystemStorageService, StorageSpaceService (free disk of the blob volume)
 ├── ObjeX.Migrations.PostgreSql/  # PostgreSQL-specific EF Core migrations
-├── ObjeX.Tests/         # xUnit — unit (Core validators, hashing) + integration (WebApplicationFactory, real SQLite, or PostgreSQL with OBJEX_TEST_POSTGRES)
+├── ObjeX.Tests/         # xUnit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`, run `dotnet test --solution ObjeX.slnx`) — unit (Core validators, hashing) + integration (WebApplicationFactory, real SQLite, or PostgreSQL with OBJEX_TEST_POSTGRES)
 │   ├── Unit/            # BucketNameValidator, ObjectKeyValidator, HashingStream, Sha256HashService, StorageSpaceStatus, ETags, CustomMetadata, InlineMediaTypes, S3ClientSnippets, TextPreview, BrowserTimeZone, CronText, CronPreset, JobCron, AppVersion, SearchPattern, UploadQueue, UploadText, UiRules (design rules, reads the UI sources as text), ThemeMode, RelativeTime, LoginTarget (return URL and start page), CredentialUsage, RangeSelection, UiPreferences (classes on `<html>`, cookie filter), PaletteMatch, SearchIndexText
 │   └── Integration/     # S3 API round-trips, S3 conformance and pagination, auth, multipart, quotas, storage space, resilience, cookie auth, browser upload (UiSession: login cookie plus antiforgery token), health, styleguide, background jobs and the Hangfire dashboard
 └── ObjeX.Web/           # Razor class library: components, pages, dialogs, layout — no host, no wwwroot
@@ -221,7 +221,7 @@ The Hangfire dashboard is mapped at `/hangfire` in every environment (`Program.c
 
 Hangfire is wired in `ObjeX.Api` only. Job classes live in `ObjeX.Infrastructure/Jobs/` — no job logic in the API layer.
 
-**Packages (ObjeX.Api only):** `Hangfire.Core`, `Hangfire.AspNetCore`, `Hangfire.Storage.SQLite`, `Cronos` (Hangfire embeds it internally, so cron checks need the package itself). `Hangfire.Storage.SQLite` goes through sqlite-net, which still pulls the SQLitePCLRaw 2 native library; EF Core 11 ships SQLitePCLRaw 3 with a native library of the same name. `ObjeX.Api.csproj` references `SQLitePCLRaw.lib.e_sqlite3` with `ExcludeAssets="all"`, so only EF's `libe_sqlite3` ships and sqlite-net runs on the shared 3.x provider.
+**Packages (ObjeX.Api only):** `Hangfire.Core`, `Hangfire.AspNetCore`, `Hangfire.Storage.SQLite`, `Cronos` (Hangfire embeds it internally, so cron checks need the package itself). `Hangfire.Storage.SQLite` goes through sqlite-net, which still pulls the SQLitePCLRaw 2 native library; EF Core 11 ships SQLitePCLRaw 3 with a native library of the same name. `ObjeX.Api.csproj` pins `sqlite-net-pcl` 1.11, which ships its own `libe_sqlite3` in `SourceGear.sqlite3`. It references `SQLitePCLRaw.lib.e_sqlite3` and `SourceGear.sqlite3` with `ExcludeAssets="all"`, so only EF's `libe_sqlite3` (package `SQLite`) ships and sqlite-net runs on the shared 3.x provider.
 
 **Storage:** Hangfire reuses the same `objex.db` SQLite file. Note: `Hangfire.Storage.SQLite` takes a **file path** (`/path/objex.db`), not an EF Core connection string (`Data Source=...`). `DatabaseOptions.SqliteFilePath` carries that absolute path; `BackgroundJobs.AddObjeXBackgroundJobs` (`Startup/`) passes it to `UseSQLiteStorage`, or uses `UsePostgreSqlStorage` for PostgreSQL.
 
