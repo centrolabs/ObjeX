@@ -30,6 +30,13 @@ public static class FileHelper
     static string KeyPath(string key) => string.Join("/", key.Split('/').Select(Uri.EscapeDataString));
 
     /// <summary>The folder that holds a key, as a page link. Keys may contain URL syntax, so each segment is encoded while the slashes stay readable.</summary>
+    /// <summary>The folder of a key with the key preselected (Objects reads ?select=).</summary>
+    public static string ObjectInFolderUrl(string bucket, string key)
+    {
+        var url = FolderUrl(bucket, key);
+        return $"{url}{(url.Contains('?') ? "&" : "?")}select={Uri.EscapeDataString(key)}";
+    }
+
     public static string FolderUrl(string bucket, string key)
     {
         var url = $"/buckets/{Uri.EscapeDataString(bucket)}";

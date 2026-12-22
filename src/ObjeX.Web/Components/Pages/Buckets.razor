@@ -49,7 +49,7 @@ else if (_searchApplied)
             </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="BlobObject" Property="Key" Title="Key">
                 <Template Context="obj">
-                    <OxFileName Kind="@OxFileIcon.KindOf(obj.ContentType)" Href="@FileHelper.FolderUrl(obj.BucketName, obj.Key)">@obj.Key</OxFileName>
+                    <OxFileName Kind="@OxFileIcon.KindOf(obj.ContentType)" Href="@FileHelper.ObjectInFolderUrl(obj.BucketName, obj.Key)">@obj.Key</OxFileName>
                 </Template>
             </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="BlobObject" Property="Size" Title="Size" Width="@OxSizes.SizeColumn" TextAlign="TextAlign.End">

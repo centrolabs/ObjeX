@@ -232,3 +232,10 @@ export function postDownload(url, fields) {
     form.submit();
     form.remove();
 }
+
+// The row a link preselected (?select=), scrolled to the middle and focused, so it shows the keyboard focus look.
+export function focusRow(key) {
+    const row = document.querySelector(`.rz-data-row[data-ox-row="${CSS.escape(key)}"]`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.focus({ preventScroll: true });
+}

@@ -91,7 +91,7 @@
                 <RadzenDataGridColumn TItem="ListRow" Title="Modified" Property="SortDate" Width="@OxSizes.DateColumn" CssClass="ox-col-muted">
                     <Template Context="row">@if (row.IsFolder) { @("—") } else { <OxTime Value="@row.Object!.UpdatedAt" /> }</Template>
                 </RadzenDataGridColumn>
-                <RadzenDataGridColumn TItem="ListRow" Title="" Width="@OxSizes.ActionsColumn" Sortable="false" Resizable="false" CssClass="ox-col-actions">
+                <RadzenDataGridColumn TItem="ListRow" Title="" Width="@OxSizes.ObjectActionsColumn" Sortable="false" Resizable="false" CssClass="ox-col-actions">
                     <Template Context="row">
                         <OxRowActions>
                             @if (row.IsFolder)
@@ -108,11 +108,10 @@
                                 <OxIconButton Icon="download" Label="Download" Href="@FileHelper.ObjectUrl(BucketName, obj.Key, download: true)"
                                               Download="@Path.GetFileName(obj.Key)" target="_blank" />
                                 <OxIconButton Icon="link" Label="Share link" OnClick="@(() => CopyPresignedLink(obj))" />
+                                @* Disabled instead of left out, so the icons of every row line up. *@
+                                <OxIconButton Icon="visibility" Label="@(IsPreviewable(obj.ContentType) ? "Preview" : "No preview for this type")"
+                                              Disabled="@(!IsPreviewable(obj.ContentType))" OnClick="@(() => PreviewObject(obj))" />
                                 <OxMenuButton Label="@($"More actions for {row.Name}")">
-                                    @if (IsPreviewable(obj.ContentType))
-                                    {
-                                        <OxMenuItem Icon="visibility" OnClick="@(() => PreviewObject(obj))">Preview</OxMenuItem>
-                                    }
                                     <OxMenuItem Icon="info" OnClick="@(() => ShowMetadata(obj))">Metadata</OxMenuItem>
                                     <OxMenuItem Icon="content_copy" OnClick="@(() => CopyText(obj.Key, "Key copied"))">Copy key</OxMenuItem>
                                     <OxMenuItem Icon="content_copy" OnClick="@(() => CopyText($"s3://{BucketName}/{obj.Key}", "S3 URI copied"))">Copy S3 URI</OxMenuItem>
@@ -172,6 +171,7 @@
 
     [Parameter] public string BucketName { get; set; } = string.Empty;
     [SupplyParameterFromQuery(Name = "prefix")] public string? PrefixParam { get; set; }
+    [SupplyParameterFromQuery(Name = "select")] public string? SelectParam { get; set; }
 
     record ListRow(string Name, bool IsFolder, string? FolderPath = null, BlobObject? Object = null)
     {
@@ -451,17 +451,29 @@
     protected override async Task OnParametersSetAsync()
     {
         if (BucketName != _loadedBucket)
-        {
             await OpenBucketAsync();
-            return;
+        else if (_bucketExists && (PrefixParam ?? string.Empty) != _loadedPrefix)
+        {
+            _selected.Clear();
+            _searchTerm = string.Empty;
+            _currentPrefix = PrefixParam ?? string.Empty;
+            await LoadObjects();
         }
-        var prefix = PrefixParam ?? string.Empty;
-        if (!_bucketExists || prefix == _loadedPrefix) return;
+        SelectFromUrl();
+    }
 
-        _selected.Clear();
-        _searchTerm = string.Empty;
-        _currentPrefix = prefix;
-        await LoadObjects();
+    // ?select= from the palette or the global search: that row is the selection, and it gets the focus after the render.
+    string? _selectedFromUrl;
+    string? _focusKey;
+
+    void SelectFromUrl()
+    {
+        if (SelectParam is null || SelectParam == _selectedFromUrl) return;
+        _selectedFromUrl = SelectParam;
+        if (_rows.FirstOrDefault(r => r.Object?.Key == SelectParam) is not { } row) return;
+        _selected = [row];
+        _selectionAnchor = row;
+        _focusKey = SelectParam;
     }
 
     IEnumerable<(string Segment, string PrefixUpTo)> GetBreadcrumbSegments()
@@ -505,9 +517,17 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Also on a missing bucket: the switcher can open an existing one later, and this component stays.
-        if (!firstRender || Antiforgery.GetAntiforgeryToken()?.Value is not { } token) return;
-        _setup = SetUpScriptsAsync(token);
-        await _setup;
+        if (firstRender && Antiforgery.GetAntiforgeryToken()?.Value is { } token)
+        {
+            _setup = SetUpScriptsAsync(token);
+            await _setup;
+        }
+        if (_focusKey is { } key && _uploadModule is not null)
+        {
+            _focusKey = null;
+            try { await _uploadModule.InvokeVoidAsync("focusRow", key); }
+            catch (JSDisconnectedException) { }
+        }
     }
 
     // DisposeAsync awaits this: a page left during the setup must neither leak the watchers nor pass a disposed reference.
@@ -779,6 +799,7 @@
                 { "CustomMetadataJson", obj.CustomMetadata },
             },
             new DialogOptions { Width = OxSizes.DialogMedium, CloseDialogOnOverlayClick = true, ShowClose = true });
+        FocusRowAfterDialog(obj.Key);
     }
 
     // Row first, blob second: a row must never point at a missing blob, while a leftover blob is collected by the orphan cleanup job.
@@ -839,6 +860,15 @@
                 { "Index",      index },
             },
             new DialogOptions { Width = OxSizes.DialogLarge, CloseDialogOnOverlayClick = true, ShowClose = true });
+        FocusRowAfterDialog(obj.Key);
+    }
+
+    // The control that opened a dialog can be gone (a menu item); the row gets the focus back, so its actions show
+    // through :focus-within and the arrow keys go on from there.
+    void FocusRowAfterDialog(string key)
+    {
+        _focusKey = key;
+        StateHasChanged();
     }
 
     async Task CopyText(string text, string message)

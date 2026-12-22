@@ -67,4 +67,11 @@ public class FileHelperTests
         if (errorPart is null) Assert.Null(error);
         else Assert.Contains(errorPart, error!, StringComparison.OrdinalIgnoreCase);
     }
+
+    // The palette and the global search open the folder with the object preselected.
+    [Theory]
+    [InlineData("photos/2024/trip 1.jpg", "/buckets/b?prefix=photos/2024/&select=photos%2F2024%2Ftrip%201.jpg")]
+    [InlineData("trip.jpg", "/buckets/b?select=trip.jpg")]
+    public void ObjectInFolderUrl_SelectsTheObject(string key, string expected)
+        => Assert.Equal(expected, FileHelper.ObjectInFolderUrl("b", key));
 }

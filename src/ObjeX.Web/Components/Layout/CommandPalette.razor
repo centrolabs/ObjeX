@@ -113,7 +113,7 @@
             if (ctk.IsCancellationRequested) return;
             // The name leads, because a long key would cut it off; the hint says where the file lives.
             _objects = hits.Take(ObjectLimit).Select(o => new OxPaletteItem("Objects", FileHelper.Name(o.Key), "description", FileHelper.Location(o.BucketName, o.Key),
-                new Target(FileHelper.FolderUrl(o.BucketName, o.Key)))).ToList();
+                new Target(FileHelper.ObjectInFolderUrl(o.BucketName, o.Key)))).ToList();
             if (hits.Count > ObjectLimit)
                 _objects.Add(new OxPaletteItem("Objects", "Show all results", "manage_search", Value: new Target($"/buckets?q={Uri.EscapeDataString(term)}")));
             _searching = false;

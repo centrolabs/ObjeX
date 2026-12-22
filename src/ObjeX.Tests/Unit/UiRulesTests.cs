@@ -29,7 +29,7 @@ public class UiRulesTests
     private static readonly Regex RadzenComponent = new(@"<(Radzen\w+)", RegexOptions.Compiled);
 
     private static readonly Regex AllowedRadzen = new(
-        @"^Radzen(?:DataGrid|DataGridColumn|Chart|\w+Series|ChartTooltipOptions|Legend|CategoryAxis|ValueAxis|AxisTitle|GridLines|SeriesDataLabels|Components|Dialog|Notification|ContextMenu|Tooltip|DropDown|Numeric|Theme)$",
+        @"^Radzen(?:DataGrid|DataGridColumn|Chart|\w+Series|ChartTooltipOptions|Legend|CategoryAxis|ValueAxis|AxisTitle|GridLines|SeriesDataLabels|Dialog|ContextMenu|Tooltip|ChartTooltip|DropDown|Numeric|Theme)$",
         RegexOptions.Compiled);
 
     [Fact]

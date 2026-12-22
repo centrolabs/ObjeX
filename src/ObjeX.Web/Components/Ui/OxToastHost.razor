@@ -1,0 +1,95 @@
+@implements IAsyncDisposable
+@inject NotificationService Notifications
+@inject IJSRuntime JS
+
+@* Renders NotificationService.Messages. The timer is the bar's CSS animation: hover or focus on the stack pauses it, its end expires the toast (OxToastHost.razor.js). *@
+<div class="ox-toasts" @ref="_host">
+    @foreach (var message in Notifications.Messages.ToList())
+    {
+        <div @key="message" class="ox-toast @ToneClass(message.Severity)" role="@(message.Severity == NotificationSeverity.Error ? "alert" : "status")"
+             style="--ox-toast-duration: @(ToastTiming.DurationMs(message.Severity, message.Duration))ms">
+            <OxIcon Name="@IconName(message.Severity)" Class="ox-toast-icon" />
+            <div class="ox-toast-text">
+                <span class="ox-toast-summary">@message.Summary</span>
+                @if (!string.IsNullOrEmpty(message.Detail))
+                {
+                    <span class="ox-toast-detail">@message.Detail</span>
+                }
+            </div>
+            <OxIconButton Icon="close" Label="Dismiss" OnClick="@(() => Remove(message))" />
+            <span class="ox-toast-bar" data-toast="@IdOf(message)"></span>
+        </div>
+    }
+</div>
+
+@code {
+    ElementReference _host;
+    IJSObjectReference? _module, _watch;
+    DotNetObjectReference<OxToastHost>? _self;
+    // By reference: NotificationMessage compares by value, and two equal messages are two toasts.
+    readonly Dictionary<NotificationMessage, int> _ids = new(ReferenceEqualityComparer.Instance);
+    int _nextId;
+
+    protected override void OnInitialized() => Notifications.Messages.CollectionChanged += OnMessagesChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/ObjeX.Web/Components/Ui/OxToastHost.razor.js");
+            _watch = await _module.InvokeAsync<IJSObjectReference>("watch", _host, _self);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    void OnMessagesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    int IdOf(NotificationMessage message) => _ids.TryGetValue(message, out var id) ? id : _ids[message] = ++_nextId;
+
+    [JSInvokable]
+    public void Expire(int id)
+    {
+        if (_ids.FirstOrDefault(p => p.Value == id).Key is { } message)
+            Remove(message);
+    }
+
+    void Remove(NotificationMessage message)
+    {
+        _ids.Remove(message);
+        Notifications.Messages.Remove(message);
+    }
+
+    static string ToneClass(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Error => "ox-toast--danger",
+        NotificationSeverity.Warning => "ox-toast--warning",
+        NotificationSeverity.Success => "ox-toast--success",
+        _ => "ox-toast--info",
+    };
+
+    static string IconName(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Error => "error",
+        NotificationSeverity.Warning => "warning",
+        NotificationSeverity.Success => "check_circle",
+        _ => "info",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        Notifications.Messages.CollectionChanged -= OnMessagesChanged;
+        try
+        {
+            if (_watch is not null)
+            {
+                await _watch.InvokeVoidAsync("stop");
+                await _watch.DisposeAsync();
+            }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

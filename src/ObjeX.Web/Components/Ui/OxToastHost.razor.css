@@ -1,0 +1,61 @@
+/* Bottom right, newest at the bottom; the stack grows upwards. */
+.ox-toasts {
+    position: fixed;
+    right: var(--ox-space-8);
+    bottom: var(--ox-space-8);
+    z-index: var(--ox-z-popup);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ox-space-4);
+    width: min(380px, calc(100vw - 2 * var(--ox-space-8)));
+    pointer-events: none;
+}
+
+.ox-toast {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--ox-space-4);
+    align-items: start;
+    overflow: hidden;
+    padding: var(--ox-space-5) var(--ox-space-4) var(--ox-space-6) var(--ox-space-5);
+    border: var(--ox-border) solid var(--ox-line-strong);
+    border-radius: var(--ox-radius-md);
+    background: var(--ox-surface-raised);
+    box-shadow: var(--ox-shadow-pop);
+    color: var(--ox-text);
+    pointer-events: auto;
+    animation: ox-toast-in 160ms ease-out;
+}
+
+.ox-toast--info, .ox-toast--success { --ox-toast-tone: var(--ox-accent-text); }
+.ox-toast--warning { --ox-toast-tone: var(--ox-warning); }
+.ox-toast--danger { --ox-toast-tone: var(--ox-danger); }
+
+.ox-toast ::deep .ox-toast-icon { color: var(--ox-toast-tone); }
+
+.ox-toast-text { display: flex; flex-direction: column; gap: var(--ox-space-1); min-width: 0; padding-top: var(--ox-space-1); }
+.ox-toast-summary { font-size: var(--ox-fs-md); font-weight: var(--ox-fw-semibold); }
+.ox-toast-detail { font-size: var(--ox-fs-sm); color: var(--ox-text-muted); overflow-wrap: anywhere; }
+
+/* The remaining time. */
+.ox-toast-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+    background: var(--ox-toast-tone);
+    transform-origin: left;
+    animation: ox-toast-time var(--ox-toast-duration) linear forwards;
+}
+
+.ox-toasts:hover .ox-toast-bar,
+.ox-toasts:focus-within .ox-toast-bar { animation-play-state: paused; }
+
+@keyframes ox-toast-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes ox-toast-in { from { opacity: 0; transform: translateY(var(--ox-space-4)); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .ox-toast { animation: none; }
+}

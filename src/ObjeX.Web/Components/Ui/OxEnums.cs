@@ -48,6 +48,8 @@ public static class OxSizes
 {
     public const string CheckColumn = "40px";
     public const string ActionsColumn = "112px";
+    /// <summary>For the object rows: three icon buttons and the menu.</summary>
+    public const string ObjectActionsColumn = "144px";
     /// <summary>For a row whose only control is the menu.</summary>
     public const string MenuColumn = "56px";
     /// <summary>For a row whose action is one labelled button.</summary>
