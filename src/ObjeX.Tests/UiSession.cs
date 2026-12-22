@@ -21,6 +21,7 @@ public sealed class UiSession
 {
     public required HttpClient Client { get; init; }
     public required string TokenHeader { get; init; }
+    public required string FormFieldName { get; init; }
     public required string Token { get; init; }
     public required string UserId { get; init; }
     public required string CookieToken { get; init; }
@@ -49,7 +50,7 @@ public sealed class UiSession
 
         return new UiSession
         {
-            Client = client, TokenHeader = options.HeaderName!, Token = tokens.RequestToken!, UserId = user.Id,
+            Client = client, TokenHeader = options.HeaderName!, FormFieldName = options.FormFieldName, Token = tokens.RequestToken!, UserId = user.Id,
             CookieToken = tokens.CookieToken!, Host = factory
         };
     }

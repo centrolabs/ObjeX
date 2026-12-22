@@ -87,11 +87,8 @@ public static class S3BucketEndpoint
             if (await metadata.GetBucketAsync(bucket, privileged ? null : callerId) is null)
                 return S3Xml.Error(S3Errors.NoSuchBucket, "The specified bucket does not exist.", 404);
 
-            var objects = await metadata.ListObjectsAsync(bucket, maxKeys: 1);
-            if (objects.Objects.Any())
+            if (!await metadata.DeleteBucketAsync(bucket, callerId, privileged, callerId, onlyIfEmpty: true))
                 return S3Xml.Error(S3Errors.BucketNotEmpty, "The bucket you tried to delete is not empty.", 409);
-
-            await metadata.DeleteBucketAsync(bucket, callerId, privileged, callerId);
             try
             {
                 await storage.DeleteBucketAsync(bucket, ctx.RequestAborted);
@@ -114,11 +111,8 @@ public static class S3BucketEndpoint
 
             if (request.Query.ContainsKey("uploads"))
             {
-                var uploads = await db.MultipartUploads
-                    .Where(u => u.BucketName == bucket)
-                    .OrderByDescending(u => u.CreatedAt)
-                    .ToListAsync();
-                return S3Xml.ListMultipartUploads(bucket, uploads);
+                var uploads = await db.MultipartUploads.Where(u => u.BucketName == bucket).ToListAsync();
+                return S3Xml.ListMultipartUploads(bucket, UploadListing.Page(uploads, request.Query));
             }
 
             // ObjeX buckets are never versioned: each object is its own "null" version, as on AWS.

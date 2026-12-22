@@ -205,3 +205,30 @@ export function watchKeys(page) {
     document.addEventListener("keydown", onKey, true);
     return { stop: () => document.removeEventListener("keydown", onKey, true) };
 }
+
+// A form post the browser answers with a download. It targets a hidden frame, so the page fires no beforeunload
+// (NavigationLock during uploads) and an error response lands in the frame instead of replacing the app.
+export function postDownload(url, fields) {
+    let frame = document.querySelector('iframe[name="ox-download"]');
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.name = 'ox-download';
+        frame.hidden = true;
+        document.body.append(frame);
+    }
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = url;
+    form.target = frame.name;
+    form.hidden = true;
+    for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
+}

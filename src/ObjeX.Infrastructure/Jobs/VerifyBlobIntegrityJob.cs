@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 
 using ObjeX.Core.Interfaces;
+using ObjeX.Core.Models;
 using ObjeX.Core.Utilities;
 using ObjeX.Infrastructure.Storage;
 
@@ -33,6 +34,8 @@ public class VerifyBlobIntegrityJob(
                 continue;
 
             var path = storageService.GetFilePath(obj.BucketName, obj.Key);
+            if (!File.Exists(path) && await ChangedSinceSnapshotAsync(obj))
+                continue;
             if (!File.Exists(path))
             {
                 missing++;
@@ -49,7 +52,7 @@ public class VerifyBlobIntegrityJob(
 
             checked_++;
             var actualETag = await ComputeMd5Async(path);
-            if (!string.Equals(actualETag, obj.ETag, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actualETag, obj.ETag, StringComparison.OrdinalIgnoreCase) && !await ChangedSinceSnapshotAsync(obj))
             {
                 corrupted++;
                 logger.LogError("Blob integrity failure for {Bucket}/{Key} — stored ETag {Stored}, actual {Actual}", obj.BucketName, obj.Key, obj.ETag, actualETag);
@@ -75,4 +78,8 @@ public class VerifyBlobIntegrityJob(
         var hash = await MD5.HashDataAsync(stream);
         return Convert.ToHexString(hash).ToLower();
     }
+
+    // Overwritten or deleted since the run listed it: the file belongs to a newer row, which the next run checks.
+    private async Task<bool> ChangedSinceSnapshotAsync(BlobObject listed) =>
+        await metadataService.GetObjectAsync(listed.BucketName, listed.Key) is not { } current || current.ETag != listed.ETag;
 }

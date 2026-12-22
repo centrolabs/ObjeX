@@ -290,9 +290,7 @@
 
     void ValidatePresignSettings()
     {
-        _presignError = DefaultSeconds > MaxSeconds
-            ? "Default expiry must not exceed the maximum expiry."
-            : null;
+        _presignError = PresignLimits.Error(DefaultSeconds, MaxSeconds);
     }
 
     async Task SavePresignSettings()

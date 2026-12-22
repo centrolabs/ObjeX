@@ -7,6 +7,8 @@
 @using ObjeX.Web.Components.Dialogs
 @using ObjeX.Web.Helpers
 @inject UserManager<User> UserManager
+@* Identity's own scoped context, only to reload a user it tracks (FreshUser); reads go through DbFactory. *@
+@inject ObjeXDbContext IdentityContext
 @inject IDbContextFactory<ObjeXDbContext> DbFactory
 @inject DialogService DialogService
 @inject NotificationService NotificationService
@@ -161,7 +163,7 @@ else
     [CascadingParameter] public Task<AuthenticationState> AuthState { get; set; } = null!;
 
     record UserRow(string Id, string Username, string Email, string Role, bool IsDeactivated, bool IsLocked, DateTime CreatedAt,
-        long StorageUsed, long? Quota, int BucketCount, DateTime? LastActivity)
+        long StorageUsed, long? Quota, long? OwnQuota, int BucketCount, DateTime? LastActivity)
     {
         public string Status => IsDeactivated ? "Deactivated" : IsLocked ? "Locked" : "Active";
         public bool NearQuota => Quota is > 0 && StorageUsed >= Quota.Value * 0.9;
@@ -237,7 +239,7 @@ else
             DateTime? change = lastChange.GetValueOrDefault(u.Id);
             var lastActivity = s3 is null ? change : change is null ? s3 : s3 > change ? s3 : change;
             rows.Add(new UserRow(u.Id, u.UserName ?? string.Empty, u.Email ?? string.Empty, role, u.IsDeactivated,
-                u.LockoutEnd > now, u.CreatedAt, owned?.Total ?? 0, quota, owned?.Count ?? 0, lastActivity));
+                u.LockoutEnd > now, u.CreatedAt, owned?.Total ?? 0, quota, u.StorageQuotaBytes, owned?.Count ?? 0, lastActivity));
         }
         _users = rows;
         ApplyFilters();
@@ -305,8 +307,9 @@ else
             return;
         }
 
-        await UserManager.AddToRoleAsync(user, r.Role);
+        var roleSet = Succeeded(await UserManager.AddToRoleAsync(user, r.Role));
         await LoadUsers();
+        if (!roleSet) return;
 
         await DialogService.OpenAsync<ShowUserPasswordDialog>($"User created: {r.Username}",
             new Dictionary<string, object?> { { "Password", password } },
@@ -318,8 +321,15 @@ else
     // The row can be stale, so the rule is checked again on the stored roles.
     async Task<User?> FindManagedAsync(string id)
     {
-        var user = await UserManager.FindByIdAsync(id);
+        var user = await UserManager.FindFreshAsync(IdentityContext, id);
         return user is not null && UserRules.CanManage(_currentUserIsAdmin, _currentUserId, user.Id, await UserManager.GetRolesAsync(user)) ? user : null;
+    }
+
+    bool Succeeded(IdentityResult result)
+    {
+        if (!result.Succeeded)
+            NotificationService.Notify(NotificationSeverity.Error, "Failed", result.Errors.First().Description);
+        return result.Succeeded;
     }
 
     async Task ToggleRole(UserRow row)
@@ -332,17 +342,14 @@ else
         var user = await FindManagedAsync(row.Id);
         if (user is null) return;
 
-        if (isPromoting)
+        var changed = isPromoting
+            ? Succeeded(await UserManager.AddToRoleAsync(user, "Manager"))
+            : Succeeded(await UserManager.RemoveFromRoleAsync(user, "Manager")) && Succeeded(await UserManager.AddToRoleAsync(user, "User"));
+        if (!changed || !Succeeded(await UserManager.UpdateSecurityStampAsync(user)))
         {
-            await UserManager.AddToRoleAsync(user, "Manager");
+            await LoadUsers();
+            return;
         }
-        else
-        {
-            await UserManager.RemoveFromRoleAsync(user, "Manager");
-            await UserManager.AddToRoleAsync(user, "User");
-        }
-
-        await UserManager.UpdateSecurityStampAsync(user);
         await LoadUsers();
         NotificationService.Notify(NotificationSeverity.Success, action, $"\"{row.Username}\" role updated.");
     }
@@ -365,8 +372,7 @@ else
 
         user.MustChangePassword = true;
         user.TemporaryPasswordExpiresAt = DateTime.UtcNow.AddHours(72);
-        await UserManager.UpdateAsync(user);
-        await UserManager.UpdateSecurityStampAsync(user);
+        if (!Succeeded(await UserManager.UpdateAsync(user))) return;
 
         await DialogService.OpenAsync<ShowUserPasswordDialog>($"New password: {row.Username}",
             new Dictionary<string, object?> { { "Password", password } },
@@ -382,34 +388,34 @@ else
         if (!await ConfirmDialog.AskAsync(DialogService, action, $"{action} user \"{row.Username}\"?", action)) return;
 
         user.IsDeactivated = !user.IsDeactivated;
-        await UserManager.UpdateAsync(user);
-        await UserManager.UpdateSecurityStampAsync(user);
+        var saved = Succeeded(await UserManager.UpdateAsync(user)) && Succeeded(await UserManager.UpdateSecurityStampAsync(user));
         await LoadUsers();
+        if (!saved) return;
 
         NotificationService.Notify(NotificationSeverity.Success, action + "d", $"\"{row.Username}\" {action.ToLower()}d.");
     }
 
     async Task SetQuota(UserRow row)
     {
-        var currentGb = row.Quota.HasValue ? (int)(row.Quota.Value / (1024L * 1024 * 1024)) : 0;
         var input = await DialogService.OpenAsync<SetQuotaDialog>("Storage quota",
             new Dictionary<string, object?>
             {
                 { nameof(SetQuotaDialog.Username), row.Username },
-                { nameof(SetQuotaDialog.CurrentGb), currentGb },
+                { nameof(SetQuotaDialog.CurrentGb), QuotaInput.Gb(row.OwnQuota) },
                 { nameof(SetQuotaDialog.Unlimited), row.Role is "Admin" or "Manager" },
             },
             new DialogOptions { Width = OxSizes.DialogSmall, CloseDialogOnOverlayClick = true });
 
-        if (input is not int gb) return;
+        if (input is not decimal gb) return;
 
-        var user = _currentUserIsAdmin ? await UserManager.FindByIdAsync(row.Id) : await FindManagedAsync(row.Id);
+        var user = _currentUserIsAdmin ? await UserManager.FindFreshAsync(IdentityContext, row.Id) : await FindManagedAsync(row.Id);
         if (user is null) return;
 
-        user.StorageQuotaBytes = gb == 0 ? null : gb * 1024L * 1024 * 1024;
+        user.StorageQuotaBytes = QuotaInput.Bytes(gb, row.OwnQuota);
         user.UpdatedAt = DateTime.UtcNow;
-        await UserManager.UpdateAsync(user);
+        var saved = Succeeded(await UserManager.UpdateAsync(user));
         await LoadUsers();
+        if (!saved) return;
 
         NotificationService.Notify(NotificationSeverity.Success, "Quota updated",
             gb == 0 ? $"\"{row.Username}\" set to system default" : $"\"{row.Username}\" set to {gb} GB");
@@ -419,12 +425,12 @@ else
     {
         if (!await ConfirmDialog.AskAsync(DialogService, "Unlock", $"Unlock \"{row.Username}\"? Failed login attempts are reset.", "Unlock")) return;
 
-        var user = _currentUserIsAdmin ? await UserManager.FindByIdAsync(row.Id) : await FindManagedAsync(row.Id);
+        var user = _currentUserIsAdmin ? await UserManager.FindFreshAsync(IdentityContext, row.Id) : await FindManagedAsync(row.Id);
         if (user is null) return;
 
-        await UserManager.SetLockoutEndDateAsync(user, null);
-        await UserManager.ResetAccessFailedCountAsync(user);
+        var saved = Succeeded(await UserManager.SetLockoutEndDateAsync(user, null)) && Succeeded(await UserManager.ResetAccessFailedCountAsync(user));
         await LoadUsers();
+        if (!saved) return;
 
         NotificationService.Notify(NotificationSeverity.Success, "Unlocked", $"\"{row.Username}\" unlocked.");
     }

@@ -38,7 +38,7 @@ public static class PresignEndpoints
 
             var settings       = await db.SystemSettings.FindAsync(1);
             var defaultExpiry  = settings?.PresignedUrlDefaultExpirySeconds ?? 3600;
-            var maxExpiry      = settings?.PresignedUrlMaxExpirySeconds ?? 604800;
+            var maxExpiry      = Math.Min(settings?.PresignedUrlMaxExpirySeconds ?? S3Conventions.MaxPresignExpirySeconds, S3Conventions.MaxPresignExpirySeconds);
             var expiresSeconds = Math.Clamp(expires ?? defaultExpiry, 1, maxExpiry);
             var s3BaseUrl = s3Options.Value.PublicUrl;
 

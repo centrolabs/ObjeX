@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ObjeX.Core.Models;
 using ObjeX.Core.Utilities;
@@ -74,4 +75,20 @@ public class PresignedExpiryTests(ObjeXFactory factory) : IClassFixture<ObjeXFac
             await SetMaxExpiryAsync(null);
         }
     }
+
+    // A maximum above seven days, stored before Settings capped it, must not produce links the middleware refuses.
+    [Fact]
+    public async Task StoredMaximumAboveSevenDays_StillYieldsAWorkingLink()
+    {
+        await EnsureObjectAsync();
+        await SetMaxExpiryAsync(30 * 86400);
+        var session = await UiSession.LoginAsync(factory, "admin", "admin");
+
+        var url = (await session.Client.GetFromJsonAsync<PresignResponse>($"/api/presign/test-bucket/{Key}?expires=2000000", TestContext.Current.CancellationToken))!.Url;
+        await SetMaxExpiryAsync(null);
+
+        Assert.Equal(HttpStatusCode.OK, (await _s3.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private sealed record PresignResponse(string Url);
 }

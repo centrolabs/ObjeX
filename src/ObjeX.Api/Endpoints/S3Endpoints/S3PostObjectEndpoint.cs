@@ -87,12 +87,12 @@ public static class S3PostObjectEndpoint
         if (await metadata.GetBucketAsync(bucket, IsPrivileged(ctx) ? null : GetCallerId(ctx)) is null)
             return S3Xml.Error(S3Errors.NoSuchBucket, "The specified bucket does not exist.", 404);
 
-        if (space.Get().IsBelowMinimum)
-            return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
-
         var file = form.Files.FirstOrDefault();
         if (file is null || file.Length == 0)
             return S3Xml.Error(S3Errors.InvalidArgument, "No file provided.");
+
+        if (!space.Get().Fits(file.Length))
+            return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
         var quotaError = await StorageQuota.CheckAsync(ctx, bucket, key, file.Length);
         if (quotaError is not null) return quotaError;
@@ -200,7 +200,14 @@ public static class S3PostObjectEndpoint
         catch (JsonException) { return null; }
     }
 
+    // A value of the wrong JSON type (a number for a field, a string for a length) is a refusal, never a 500.
     private static string? ValidatePolicy(string policyB64, string bucket, string key, IFormCollection form)
+    {
+        try { return CheckPolicy(policyB64, bucket, key, form); }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return "Invalid policy document."; }
+    }
+
+    private static string? CheckPolicy(string policyB64, string bucket, string key, IFormCollection form)
     {
         byte[] policyBytes;
         try { policyBytes = Convert.FromBase64String(policyB64); }

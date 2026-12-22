@@ -213,14 +213,25 @@ public static class S3Xml
         return Results.Content(xml.ToString(), "application/xml", Encoding.UTF8);
     }
 
-    public static IResult ListMultipartUploads(string bucket, IEnumerable<MultipartUpload> uploads)
+    public static IResult ListMultipartUploads(string bucket, UploadListing page)
     {
         var xml = new StringBuilder();
         xml.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         xml.AppendLine("<ListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
         xml.AppendLine($"  <Bucket>{Escape(bucket)}</Bucket>");
-        xml.AppendLine("  <IsTruncated>false</IsTruncated>");
-        foreach (var upload in uploads)
+        xml.AppendLine($"  <KeyMarker>{Escape(page.KeyMarker)}</KeyMarker>");
+        xml.AppendLine($"  <UploadIdMarker>{Escape(page.UploadIdMarker)}</UploadIdMarker>");
+        if (page.IsTruncated)
+        {
+            xml.AppendLine($"  <NextKeyMarker>{Escape(page.NextKeyMarker)}</NextKeyMarker>");
+            xml.AppendLine($"  <NextUploadIdMarker>{Escape(page.NextUploadIdMarker)}</NextUploadIdMarker>");
+        }
+        xml.AppendLine($"  <Prefix>{Escape(page.Prefix)}</Prefix>");
+        if (page.Delimiter is not null)
+            xml.AppendLine($"  <Delimiter>{Escape(page.Delimiter)}</Delimiter>");
+        xml.AppendLine($"  <MaxUploads>{page.MaxUploads}</MaxUploads>");
+        xml.AppendLine($"  <IsTruncated>{Bool(page.IsTruncated)}</IsTruncated>");
+        foreach (var upload in page.Uploads)
         {
             xml.AppendLine("  <Upload>");
             xml.AppendLine($"    <Key>{Escape(upload.Key)}</Key>");
@@ -228,6 +239,8 @@ public static class S3Xml
             xml.AppendLine($"    <Initiated>{upload.CreatedAt:yyyy-MM-ddTHH:mm:ss.fffZ}</Initiated>");
             xml.AppendLine("  </Upload>");
         }
+        foreach (var prefix in page.CommonPrefixes)
+            xml.AppendLine($"  <CommonPrefixes><Prefix>{Escape(prefix)}</Prefix></CommonPrefixes>");
         xml.AppendLine("</ListMultipartUploadsResult>");
         return Results.Content(xml.ToString(), "application/xml", Encoding.UTF8);
     }

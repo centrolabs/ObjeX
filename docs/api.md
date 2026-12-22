@@ -39,14 +39,15 @@ Used by the web UI; they need the login cookie unless noted.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/objects/{bucket}/{key}` | Download; images, audio, video, PDF and plain text open inline |
-| `GET` | `/api/objects/{bucket}/download` | ZIP download; `?prefix=` scopes to a folder |
+| `GET` | `/api/zip/{bucket}` | ZIP download; `?prefix=` scopes to a folder |
+| `POST` | `/api/zip/{bucket}` | ZIP of a selection: form field `keys` (one key per line) and the antiforgery token |
 | `PUT` | `/api/upload/{bucket}/{key}` | Upload one file, raw body, `Content-Type` from the header; needs the antiforgery token in the `RequestVerificationToken` header. Answers `{ key, size, etag }`; needs `Content-Length` (`411` without). Errors as `{ error }`: `400` token or key, `404` bucket, `507` disk or the bucket owner's quota (checked on the declared size before the body is written), `413` over `Storage:MaxUploadBytes` |
-| `GET` | `/api/presign/{bucket}/{key}` | Presigned URL; `?expires=N` in seconds |
+| `GET` | `/api/presign/{bucket}/{key}` | Presigned URL; `?expires=N` in seconds, `?method=PUT` for an upload URL |
 | `POST` | `/account/login` | Form login, no cookie needed |
 | `GET` | `/account/logout` | Log out |
 | `GET` | `/health`, `/health/live` | Liveness, no cookie needed |
 | `GET` | `/health/ready` | Database and blob storage check, no cookie needed |
-| `GET` | `/metrics` | Prometheus, with `Metrics:Enabled=true`; no cookie, Bearer token when `Metrics:Token` is set |
+| `GET` | `/metrics` | Prometheus, with `Metrics:Enabled=true`; no cookie, Bearer token when `Metrics:Token` is set. Per bucket `objex_storage_bytes` and `objex_objects_total`, plus the `http_*` request metrics of prometheus-net |
 | `GET` | `/jobs` | Jobs page, Admin only: schedules, settings, Run now, recent runs |
 | `GET` | `/jobs/runs/{id}` | One run: result, error, state history; Retry and Delete |
 | `GET` | `/hangfire` | Hangfire job dashboard, Admin only (the UI has its own Jobs page at `/jobs`) |

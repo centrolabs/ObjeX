@@ -79,15 +79,65 @@ public class ObjectDownloadTests(ObjeXFactory factory) : IClassFixture<ObjeXFact
                 }, ctk: TestContext.Current.CancellationToken);
             }
         }
-        var client = await CreateLoggedInUiClientAsync();
-
-        var query = string.Join("&", keys.Select(k => $"keys={Uri.EscapeDataString(k)}"));
-        var response = await client.GetAsync($"/api/objects/test-bucket/download?{query}", TestContext.Current.CancellationToken);
+        var response = await PostZipAsync(await UiSession.LoginAsync(factory, "admin", "admin"), keys);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
         Assert.Equal([$"{id}/evil.txt", $"{id}/other.txt"], zip.Entries.Select(e => e.FullName).Order());
     }
+
+    [Fact]
+    public async Task Zip_OfALargeSelection_IsAPost()
+    {
+        var keys = Enumerable.Range(0, 2000).Select(i => $"selection-{i:D4}-{new string('k', 40)}.txt").ToArray();
+        using (var scope = factory.CreateScope())
+        {
+            var storage = scope.ServiceProvider.GetRequiredService<IObjectStorageService>();
+            var metadata = scope.ServiceProvider.GetRequiredService<IMetadataService>();
+            foreach (var key in keys.Take(3))
+            {
+                await storage.StoreAsync("test-bucket", key, new MemoryStream("x"u8.ToArray()), TestContext.Current.CancellationToken);
+                await metadata.SaveObjectAsync(new BlobObject { BucketName = "test-bucket", Key = key, ETag = "e", Size = 1 }, ctk: TestContext.Current.CancellationToken);
+            }
+        }
+
+        var response = await PostZipAsync(await UiSession.LoginAsync(factory, "admin", "admin"), keys);
+
+        using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(3, zip.Entries.Count);
+    }
+
+    [Fact]
+    public async Task ObjectNamedDownload_IsTheObject_NotABucketZip()
+    {
+        using (var scope = factory.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IObjectStorageService>().StoreAsync("test-bucket", "download", new MemoryStream("plain"u8.ToArray()), TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(new BlobObject { BucketName = "test-bucket", Key = "download", ETag = "e", Size = 5, ContentType = "text/plain" }, ctk: TestContext.Current.CancellationToken);
+        }
+        var client = await CreateLoggedInUiClientAsync();
+
+        Assert.Equal("plain", await client.GetStringAsync("/api/objects/test-bucket/download", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task KeyWithDotSegments_OpensThatKey()
+    {
+        using (var scope = factory.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IObjectStorageService>().StoreAsync("test-bucket", "dots/../x.txt", new MemoryStream("dots"u8.ToArray()), TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IMetadataService>().SaveObjectAsync(new BlobObject { BucketName = "test-bucket", Key = "dots/../x.txt", ETag = "e", Size = 4, ContentType = "text/plain" }, ctk: TestContext.Current.CancellationToken);
+        }
+        var client = await CreateLoggedInUiClientAsync();
+
+        Assert.Equal("dots", await client.GetStringAsync(ObjeX.Web.Helpers.FileHelper.ObjectUrl("test-bucket", "dots/../x.txt"), TestContext.Current.CancellationToken));
+    }
+
+    private static Task<HttpResponseMessage> PostZipAsync(UiSession session, IEnumerable<string> keys) =>
+        session.Client.PostAsync("/api/zip/test-bucket", new FormUrlEncodedContent([
+            new("keys", string.Join("\r\n", keys)), // browsers send line breaks of a form value as CRLF
+            new(session.FormFieldName, session.Token),
+        ]), TestContext.Current.CancellationToken);
 
     private async Task<string> UploadAsync(string contentType, string body)
     {

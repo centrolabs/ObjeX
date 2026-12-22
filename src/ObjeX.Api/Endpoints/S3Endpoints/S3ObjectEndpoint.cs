@@ -63,7 +63,8 @@ public static class S3ObjectEndpoint
                 if (!IsPrivileged(ctx) && upload.InitiatedByUserId != GetCallerId(ctx))
                     return S3Xml.Error(S3Errors.NoSuchUpload, "The specified upload does not exist.", 404);
 
-                if (space.Get().IsBelowMinimum)
+                // A copied part is checked below, once its range length is known.
+                if (!request.Headers.ContainsKey("x-amz-copy-source") && !space.Get().Fits(S3RequestBody.DecodedContentLength(request) ?? 0))
                     return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
                 if (!ContentMd5.TryParse(request.Headers.ContentMD5, out var expectedPartMd5))
@@ -84,6 +85,8 @@ public static class S3ObjectEndpoint
                         return partConditionFailed;
                     if (CopySourceRange.TryParse(request.Headers["x-amz-copy-source-range"], srcObj.Size, out var first, out var length) is { } rangeError)
                         return rangeError;
+                    if (!space.Get().Fits(length))
+                        return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
                     var source = await storage.RetrieveAsync(srcBucket, srcKey, ctx.RequestAborted);
                     source.Seek(first, SeekOrigin.Begin);
@@ -160,7 +163,7 @@ public static class S3ObjectEndpoint
                 if (await metadata.GetBucketAsync(bucket, IsPrivileged(ctx) ? null : GetCallerId(ctx)) is null)
                     return S3Xml.Error(S3Errors.NoSuchBucket, "The destination bucket does not exist.", 404);
 
-                if (space.Get().IsBelowMinimum)
+                if (!space.Get().Fits(srcObj.Size))
                     return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
                 var copyQuotaError = await StorageQuota.CheckAsync(ctx, bucket, key, srcObj.Size);
@@ -197,10 +200,10 @@ public static class S3ObjectEndpoint
             if (await metadata.GetBucketAsync(bucket, IsPrivileged(ctx) ? null : GetCallerId(ctx)) is null)
                 return S3Xml.Error(S3Errors.NoSuchBucket, "The specified bucket does not exist.", 404);
 
-            if (space.Get().IsBelowMinimum)
+            if (!space.Get().Fits(S3RequestBody.DecodedContentLength(request) ?? 0))
                 return S3Xml.Error(S3Errors.EntityTooLarge, "Insufficient disk space.", 507);
 
-            if (Preconditions.HasWriteConditions(request) && Preconditions.CheckWrite(request, await metadata.GetObjectAsync(bucket, key)) is { } conditionFailed)
+            if (await Preconditions.CheckWriteAsync(request, metadata, bucket, key) is { } conditionFailed)
                 return conditionFailed;
 
             // Pre-check with Content-Length if available; catches already-over-quota early
@@ -224,8 +227,11 @@ public static class S3ObjectEndpoint
                 return S3Xml.Error(S3Errors.BadDigest, "The Content-MD5 you specified did not match what we received.");
 
             // The real size behind the owner's gate: chunked bodies have no Content-Length, and parallel writes all passed the pre-check.
+            IResult? lostRace = null;
             var postQuotaError = await StorageQuota.WriteAsync(ctx, bucket, key, size, async () =>
             {
+                if ((lostRace = await Preconditions.CheckWriteAsync(request, metadata, bucket, key)) is not null)
+                    return;
                 var storagePath = await staged.CommitAsync(ctx.RequestAborted);
                 await metadata.SaveObjectAsync(new BlobObject
                 {
@@ -238,8 +244,8 @@ public static class S3ObjectEndpoint
                     CustomMetadata = customMetadata
                 }, GetCallerId(ctx));
             });
-            if (postQuotaError is not null)
-                return postQuotaError;
+            if ((postQuotaError ?? lostRace) is { } refused)
+                return refused;
 
             ctx.Response.Headers.ETag = $"\"{etag}\"";
             return Results.Ok();
@@ -303,7 +309,7 @@ public static class S3ObjectEndpoint
             // and the client concatenates them, producing a file N× the expected size.
             return Results.File(stream, contentType,
                 fileDownloadName: downloadName,
-                lastModified: obj.UpdatedAt,
+                lastModified: DateTime.SpecifyKind(obj.UpdatedAt, DateTimeKind.Utc), // SQLite returns Kind Unspecified
                 entityTag: entityTag,
                 enableRangeProcessing: true);
         });

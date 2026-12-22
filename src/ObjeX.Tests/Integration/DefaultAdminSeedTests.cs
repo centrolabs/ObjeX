@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using ObjeX.Core.Models;
@@ -54,6 +55,31 @@ public class DefaultAdminSeedTests(ObjeXFactory factory) : IClassFixture<ObjeXFa
         using var check = second.CreateScope();
         var admins = await check.ServiceProvider.GetRequiredService<UserManager<User>>().GetUsersInRoleAsync("Admin");
         Assert.Equal(["root"], admins.Select(u => u.UserName));
+    }
+}
+
+public class SeedCredentialTests
+{
+    [Fact]
+    public async Task EmptyName_GetsTheDefaultName()
+    {
+        await using var factory = new EmptyCredentialNameFactory();
+        using var scope = factory.CreateScope();
+
+        var credential = await scope.ServiceProvider.GetRequiredService<ObjeX.Infrastructure.Data.ObjeXDbContext>().S3Credentials
+            .SingleAsync(c => c.AccessKeyId == factory.AccessKeyId, TestContext.Current.CancellationToken);
+
+        Assert.Equal("seed-credential", credential.Name);
+    }
+}
+
+/// <summary>The Helm chart passes an empty Seed__S3Credential__Name when none is set.</summary>
+file class EmptyCredentialNameFactory : ObjeXFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Seed:S3Credential:Name", "");
     }
 }
 

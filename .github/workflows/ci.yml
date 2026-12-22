@@ -62,6 +62,8 @@ jobs:
         run: dotnet test --solution ObjeX.slnx --no-build --configuration Release
         env:
           OBJEX_TEST_POSTGRES: ${{ matrix.database == 'postgresql' && 'Host=localhost;Port=5432;Username=objex;Password=objex' || '' }}
+          # A zone other than UTC, so tests catch timestamps read as local time (SQLite returns DateTimeKind.Unspecified).
+          TZ: Europe/Zurich
 
   # The release builds this image only on a tag; building and starting it here finds a broken base image or publish before that.
   image:

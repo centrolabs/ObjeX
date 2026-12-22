@@ -1,9 +1,13 @@
+using ObjeX.Api.Options;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http.Features;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ObjeX.Api.S3;
 using ObjeX.Core.Models;
+using ObjeX.Core.Utilities;
 using ObjeX.Infrastructure.Data;
 
 namespace ObjeX.Api.Middleware;
@@ -120,6 +124,8 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
         // ReadFormAsync buffers the upload before we can check auth fields. This matches
         // AWS S3 behavior (credentials are form fields alongside the file). Upload size is
         // bounded by Kestrel's MaxRequestBodySize (Storage:MaxUploadBytes config).
+        var maxUploadBytes = context.RequestServices.GetRequiredService<IOptions<StorageOptions>>().Value.MaxUploadBytes;
+        context.Features.Set<IFormFeature>(new FormFeature(context.Request, S3Pipeline.PostObjectFormOptions(maxUploadBytes)));
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
 
         var policyB64 = form["policy"].ToString();
@@ -206,7 +212,7 @@ public class SigV4AuthMiddleware(RequestDelegate next, ILogger<SigV4AuthMiddlewa
     }
 
     // AWS rejects presigned URLs that live longer than a week; the Settings maximum can only lower this.
-    private const int AwsMaxPresignedExpirySeconds = 604800;
+    private const int AwsMaxPresignedExpirySeconds = S3Conventions.MaxPresignExpirySeconds;
 
     /// <summary>Header-signed requests must be within ±15 minutes of now; presigned URLs live from X-Amz-Date for X-Amz-Expires seconds, capped by <paramref name="maxPresignedExpirySeconds"/>.</summary>
     private static (string Code, string Message, int Status)? CheckTimestamp(HttpRequest request, int maxPresignedExpirySeconds)

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -84,8 +83,6 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
             // Tests don't need background job processing.
             services.RemoveAll<IHostedService>();
 
-            // Suppress PendingModelChangesWarning — StorageUsedBytes lives on as a shadow
-            // property in ObjeXDbContext, which EF flags as a pending change.
             // EF registers the options with TryAdd, so the originals are removed first or this override is a silent no-op.
             services.RemoveAll<DbContextOptions<ObjeXDbContext>>();
             services.RemoveAll<DbContextOptions>();
@@ -100,8 +97,6 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
                         o.MigrationsAssembly("ObjeX.Migrations.PostgreSql");
                     });
                 options.UseSnakeCaseNamingConvention();
-                options.ConfigureWarnings(w =>
-                    w.Ignore(RelationalEventId.PendingModelChangesWarning));
             });
         });
     }
@@ -126,6 +121,9 @@ public class ObjeXFactory : WebApplicationFactory<ApiAssemblyMarker>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        // Idle connections would stay open for minutes and push the suite past PostgreSQL's 100 connections.
+        if (disposing && _postgres is not null)
+            Npgsql.NpgsqlConnection.ClearPool(new Npgsql.NpgsqlConnection(_postgres));
         if (disposing && _ownsData && Directory.Exists(_tempDir))
         {
             try { Directory.Delete(_tempDir, recursive: true); }

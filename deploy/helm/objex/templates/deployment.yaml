@@ -1,3 +1,6 @@
+{{- if and .Values.seed.s3Credential.accessKeyId (not .Values.seed.s3Credential.secretAccessKey) }}
+{{- fail "seed.s3Credential.secretAccessKey is required when seed.s3Credential.accessKeyId is set." }}
+{{- end }}
 {{- if gt (int .Values.replicaCount) 1 }}
 {{- fail "replicaCount must be 1: ObjeX runs as a single replica." }}
 {{- end }}
@@ -45,8 +48,10 @@ spec:
               value: {{ .Values.seed.buckets | quote }}
             {{- end }}
             {{- if .Values.seed.s3Credential.accessKeyId }}
+            {{- with .Values.seed.s3Credential.name }}
             - name: Seed__S3Credential__Name
-              value: {{ .Values.seed.s3Credential.name | quote }}
+              value: {{ . | quote }}
+            {{- end }}
             - name: Seed__S3Credential__AccessKeyId
               value: {{ .Values.seed.s3Credential.accessKeyId | quote }}
             - name: Seed__S3Credential__SecretAccessKey

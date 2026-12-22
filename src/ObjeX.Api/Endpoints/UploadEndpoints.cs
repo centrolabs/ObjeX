@@ -28,7 +28,8 @@ public static class UploadEndpoints
     public static void MapUploadEndpoints(this WebApplication app)
     {
         // Browser upload from the Objects page: one file per request, raw body, same rules as PUT Object on the S3 port.
-        app.MapPut("/api/upload/{bucketName}/{*key}", async (
+        // The key comes from the path, or from ?key= where the path would hold a "." or ".." segment (FileHelper.UploadUrl).
+        var handler = async (
             string bucketName, string key,
             HttpContext ctx, IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions,
             IMetadataService metadata, IObjectStorageService storage,
@@ -51,6 +52,8 @@ public static class UploadEndpoints
             // the check after staging stays the binding one.
             if (ctx.Request.ContentLength is not { } declaredSize)
                 return Error(411, "The upload must declare its size (Content-Length).");
+            if (!space.Get().Fits(declaredSize))
+                return Error(507, "Not enough free disk space on the server.");
             if (await quota.CheckWriteAsync(bucketName, key, declaredSize, ctx.RequestAborted) is { } early)
                 return QuotaError(early);
 
@@ -90,6 +93,8 @@ public static class UploadEndpoints
                 // The browser cancelled or lost the connection; the staged file is already gone and nobody reads an answer.
                 return Results.Empty;
             }
-        }).RequireAuthorization();
+        };
+        app.MapPut("/api/upload/{bucketName}/{*key}", handler).RequireAuthorization();
+        app.MapPut("/api/upload/{bucketName}", handler).RequireAuthorization();
     }
 }

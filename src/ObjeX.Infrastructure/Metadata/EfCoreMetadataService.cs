@@ -52,16 +52,18 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
         return await query.ToListAsync(ctk);
     }
 
-    public async Task DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, CancellationToken ctk = default)
+    public async Task<bool> DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, bool onlyIfEmpty = false, CancellationToken ctk = default)
     {
         await using var ctx = await contexts.CreateDbContextAsync(ctk);
         await using var tx = await BeginBucketWriteAsync(ctx, bucketName, ctk);
         var bucket = await ctx.Buckets.FirstOrDefaultAsync(b => b.Name == bucketName, ctk);
-        if (bucket is null) return;
+        if (bucket is null) return true;
 
         if (!isPrivileged && bucket.OwnerId != userId)
             throw new UnauthorizedAccessException($"You do not own bucket '{bucketName}'.");
 
+        if (onlyIfEmpty && await ctx.BlobObjects.AnyAsync(o => o.BucketName == bucketName, ctk))
+            return false;
         var objects = await ctx.BlobObjects.Where(o => o.BucketName == bucketName).ToListAsync(ctk);
         ctx.BlobObjects.RemoveRange(objects);
         ctx.Buckets.Remove(bucket);
@@ -69,6 +71,7 @@ public class EfCoreMetadataService(IDbContextFactory<ObjeXDbContext> contexts) :
             ctx.AuditEntries.Add(new AuditEntry { UserId = auditUserId, Action = "DeleteBucket", BucketName = bucketName, Details = $"Objects deleted: {objects.Count}" });
         await ctx.SaveChangesAsync(ctk);
         await tx.CommitAsync(ctk);
+        return true;
     }
 
     public async Task<bool> ExistsBucketAsync(string bucketName, CancellationToken ctk = default)

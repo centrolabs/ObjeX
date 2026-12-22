@@ -170,7 +170,7 @@ public class ObjectDeleteOrderTests(ObjectDeleteOrderTests.Factory factory) : IC
         public Task<Bucket> CreateBucketAsync(Bucket bucket, string? auditUserId = null, CancellationToken ctk = default) => inner.CreateBucketAsync(bucket, auditUserId, ctk);
         public Task<Bucket?> GetBucketAsync(string bucketName, string? ownerFilter = null, CancellationToken ctk = default) => inner.GetBucketAsync(bucketName, ownerFilter, ctk);
         public Task<IEnumerable<Bucket>> ListBucketsAsync(string? ownerFilter = null, CancellationToken ctk = default) => inner.ListBucketsAsync(ownerFilter, ctk);
-        public Task DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, CancellationToken ctk = default) => inner.DeleteBucketAsync(bucketName, userId, isPrivileged, auditUserId, ctk);
+        public Task<bool> DeleteBucketAsync(string bucketName, string userId, bool isPrivileged, string? auditUserId = null, bool onlyIfEmpty = false, CancellationToken ctk = default) => inner.DeleteBucketAsync(bucketName, userId, isPrivileged, auditUserId, onlyIfEmpty, ctk);
         public Task<bool> ExistsBucketAsync(string bucketName, CancellationToken ctk = default) => inner.ExistsBucketAsync(bucketName, ctk);
         public Task<BlobObject> SaveObjectAsync(BlobObject blobObject, string? auditUserId = null, CancellationToken ctk = default) => inner.SaveObjectAsync(blobObject, auditUserId, ctk);
         public Task<BlobObject?> GetObjectAsync(string bucketName, string key, CancellationToken ctk = default) => inner.GetObjectAsync(bucketName, key, ctk);

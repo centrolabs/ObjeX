@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using ObjeX.Core.Interfaces;
 using ObjeX.Core.Models;
 
 namespace ObjeX.Api.S3;
@@ -25,6 +26,10 @@ public static class Preconditions
         var ifNoneMatch = request.Headers.IfNoneMatch.ToString();
         return ifNoneMatch.Length > 0 && existing is not null && Matches(ifNoneMatch, existing.ETag) ? Failed() : null;
     }
+
+    /// <summary>Called before the body is read and again behind the key gate, so two writers never both pass.</summary>
+    public static async Task<IResult?> CheckWriteAsync(HttpRequest request, IMetadataService metadata, string bucket, string key) =>
+        HasWriteConditions(request) ? CheckWrite(request, await metadata.GetObjectAsync(bucket, key)) : null;
 
     public static IResult? CheckCopySource(HttpRequest request, BlobObject source)
     {

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Diagnostics;
 using ObjeX.Api.Endpoints.S3Endpoints;
 using ObjeX.Api.Middleware;
@@ -20,7 +21,24 @@ public static class S3Pipeline
         return services;
     }
 
+    /// <summary>POST Object forms only: bounded by Storage:MaxUploadBytes, else 5 GiB (the AWS POST limit), not by the 128 MB form default.</summary>
+    public static FormOptions PostObjectFormOptions(long? maxUploadBytes) =>
+        new() { MultipartBodyLengthLimit = maxUploadBytes ?? 5L * 1024 * 1024 * 1024 };
+
     private const string InvalidArgumentMessage = "A request parameter has an invalid value.";
+
+    public static (string Code, string Message, int Status) ErrorFor(Exception? error) => error switch
+    {
+        InvalidDataException => (S3Errors.IncompleteBody, "The request body is not a complete aws-chunked stream.", StatusCodes.Status400BadRequest),
+        // Kestrel's MaxRequestBodySize (Storage:MaxUploadBytes); a 4xx, so SDKs do not send the body again.
+        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => (S3Errors.EntityTooLarge,
+            "Your proposed upload exceeds the maximum allowed size.", StatusCodes.Status400BadRequest),
+        // Development throws on a parameter that does not bind (?download=abc); elsewhere it is the bare 400 handled below.
+        BadHttpRequestException { StatusCode: StatusCodes.Status400BadRequest } => (S3Errors.InvalidArgument, InvalidArgumentMessage, StatusCodes.Status400BadRequest),
+        // A row whose blob is gone.
+        FileNotFoundException => (S3Errors.NoSuchKey, "The specified key does not exist.", StatusCodes.Status404NotFound),
+        _ => (S3Errors.InternalError, "We encountered an internal error. Please try again.", StatusCodes.Status500InternalServerError),
+    };
 
     public static WebApplication UseS3Api(this WebApplication app, int s3Port)
     {
@@ -28,15 +46,10 @@ public static class S3Pipeline
         // would share the global one and let UI endpoints match inside this pipeline.
         var s3 = new ApplicationBuilder(app.Services, ((IApplicationBuilder)app).ServerFeatures);
 
-        s3.UseExceptionHandler(errors => errors.Run(ctx => ctx.Features.Get<IExceptionHandlerFeature>()?.Error switch
+        s3.UseExceptionHandler(errors => errors.Run(ctx =>
         {
-            InvalidDataException => S3Xml.WriteErrorAsync(ctx, S3Errors.IncompleteBody,
-                "The request body is not a complete aws-chunked stream.", StatusCodes.Status400BadRequest),
-            // Development throws on a parameter that does not bind (?download=abc); elsewhere it is the bare 400 handled below.
-            BadHttpRequestException { StatusCode: StatusCodes.Status400BadRequest } => S3Xml.WriteErrorAsync(ctx, S3Errors.InvalidArgument,
-                InvalidArgumentMessage, StatusCodes.Status400BadRequest),
-            _ => S3Xml.WriteErrorAsync(ctx, S3Errors.InternalError,
-                "We encountered an internal error. Please try again.", StatusCodes.Status500InternalServerError),
+            var (code, message, status) = ErrorFor(ctx.Features.Get<IExceptionHandlerFeature>()?.Error);
+            return S3Xml.WriteErrorAsync(ctx, code, message, status);
         }));
 
         s3.Use((ctx, next) =>
