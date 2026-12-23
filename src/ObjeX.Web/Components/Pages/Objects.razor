@@ -584,12 +584,6 @@
             await LoadObjects();
         }
 
-        if (finished)
-        {
-            var missed = _uploads.CountOf(UploadStatus.Failed) + _uploads.CountOf(UploadStatus.Cancelled);
-            NotificationService.Notify(missed == 0 ? NotificationSeverity.Success : NotificationSeverity.Warning,
-                UploadText.Title(_uploads), missed == 0 ? "" : UploadText.Detail(_uploads));
-        }
         StateHasChanged();
     }
 

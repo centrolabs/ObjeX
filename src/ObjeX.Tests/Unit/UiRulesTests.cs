@@ -80,6 +80,14 @@ public class UiRulesTests
         Assert.True(hits.Count == 0, Report("navigator.clipboard instead of ObjeX.copy", hits));
     }
 
+    // A browser can keep a stale :hover after a dialog closes; the row the pointer is on carries data-ox-hover instead (App.razor).
+    [Fact]
+    public void RowHover_ComesFromThePointer_NotFromHover()
+    {
+        var hits = Scan(Files("*.css"), new Regex(@"rz-data-row:hover")).ToList();
+        Assert.True(hits.Count == 0, Report(".rz-data-row:hover instead of [data-ox-hover]", hits));
+    }
+
     [Fact]
     public void TheHostDocument_HasTheBlazorErrorUi() =>
         Assert.Contains("id=\"blazor-error-ui\"", File.ReadAllText(Path.Combine(Src, "ObjeX.Api", "Components", "App.razor")));

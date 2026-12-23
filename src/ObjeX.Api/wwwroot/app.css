@@ -60,7 +60,7 @@ h1:focus { outline: none; }
 
 .ox-grid-roomy .rz-grid-table td { height: auto; padding-block: var(--ox-space-4); }
 
-.rz-grid-table tbody tr.rz-data-row:hover > td { background: var(--ox-surface-hover); }
+.rz-grid-table tbody tr.rz-data-row[data-ox-hover] > td { background: var(--ox-surface-hover); }
 
 /* A row the keyboard moved to (Objects): the hover look plus a ring inside the row. A click on a row shows neither. */
 .rz-grid-table tbody tr.rz-data-row:focus { outline: none; }
@@ -76,10 +76,11 @@ h1:focus { outline: none; }
 .rz-grid-table td.ox-col-check .rz-cell-data,
 .rz-grid-table td.ox-col-actions .rz-cell-data { overflow: visible; }
 
-/* Row actions: on hover and keyboard focus, always on touch devices. */
+/* Row actions: on the row under the pointer (data-ox-hover, set by App.razor; a browser can keep a stale :hover
+   after a dialog closes), on keyboard focus, and always on touch devices. */
 .ox-row-actions { opacity: 0; }
 
-.rz-data-row:hover .ox-row-actions,
+.rz-data-row[data-ox-hover] .ox-row-actions,
 .rz-data-row:focus-within .ox-row-actions,
 .ox-row-actions:has(.is-active) { opacity: 1; }
 
@@ -141,6 +142,13 @@ h1:focus { outline: none; }
 }
 
 .rz-button:focus-visible { outline: var(--ox-ring) solid var(--ox-accent-text); outline-offset: var(--ox-ring); }
+
+/* Toasts sit left of a floating upload panel instead of covering it; on a narrow screen they go to the top. */
+body:has(.ox-upload-panel.is-floating) .ox-toasts { right: calc(2 * var(--ox-space-6) + var(--ox-size-upload-panel)); }
+
+@media (max-width: 900px) {
+    body:has(.ox-upload-panel.is-floating) .ox-toasts { right: var(--ox-space-8); top: var(--ox-space-8); bottom: auto; }
+}
 
 /* ---- Context menu, dropdown panel, tooltip ---------------------------------------------- */
 .rz-context-menu, .rz-dropdown-panel {
