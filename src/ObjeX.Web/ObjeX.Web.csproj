@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Radzen.Blazor" Version="13.8.1" />
+    <PackageReference Include="Radzen.Blazor" Version="13.9.0" />
     <!-- Newer than what Radzen pulls in. -->
     <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageReference Include="System.Numerics.Tensors" Version="11.0.1" />
