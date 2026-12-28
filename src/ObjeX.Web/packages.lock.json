@@ -14,9 +14,9 @@
       },
       "Radzen.Blazor": {
         "type": "Direct",
-        "requested": "[13.8.1, )",
-        "resolved": "13.8.1",
-        "contentHash": "BlzL7qGRCovLN2qLRd2HKkjQaeIYAznzup/0NV1cjzBCg5+ooGkTJ2aVq9Om1egjkVDj59P1PXS1oc9raDMj1A==",
+        "requested": "[13.9.0, )",
+        "resolved": "13.9.0",
+        "contentHash": "yIycwdu7Qt93sJ3Eu2b9V2QOMejGhWgIy36Zg0bgVKd9pe1NQjRFFTb00VdxINNtSUkaSiqpNwp696441qZlyA==",
         "dependencies": {
           "Microsoft.Extensions.AI": "10.11.1"
         }
